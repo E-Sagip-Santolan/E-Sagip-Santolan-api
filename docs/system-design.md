@@ -213,7 +213,7 @@ flowchart TD
 - ~~Initialize Flutter mobile shell & Next.js admin portal shell connected to `/api/health`~~
 - ~~Set up project rules (`AGENTS.md`, `docs/context.md`) and QA templates~~
 
-### Phase 2: Accounts, Roles and Approval *(In Progress)*
+### Phase 2: Accounts, Roles and Approval *(Backend Complete — Awaiting Integration & QA Sign-Off)*
 - ~~Update `docs/api.md` with Phase 2 endpoints, ERD-aligned schemas, and sample JSON~~
 - ~~Create Postman collection (split into Mobile App & Web Admin Portal) and local environment~~
 - ~~Create Phase 2 database migrations (`users` account fields, `volunteer_profiles`, `skills`, `volunteer_skills`, `admin_permissions`, `consent_records`, `activity_logs`) and `SkillSeeder`~~
@@ -280,15 +280,18 @@ flowchart TD
 ## Phase 2 Testing & Verification Log
 
 ### 1. Database, Seeder & Superadmin CLI Verification
-- **PHPUnit Automated Suite (`php artisan test`):** Verified **22 / 22 tests (133 assertions)** passing in memory (SQLite) covering `CreateSuperadminCommand`, `POST /api/register`, `POST /api/login`, and `POST /api/admin/login` (success, `401`, `403`, `422`, `429`, and `activity_logs`).
+- **PHPUnit Automated Suite (`php artisan test`):** Verified **49 / 49 tests (284 assertions)** passing in memory (SQLite) covering `CreateSuperadminCommand`, `POST /api/register`, `POST /api/login`, `POST /api/admin/login`, `POST /api/logout`, `GET /api/skills`, `GET/PUT /api/me`, `GET /api/volunteers`, `GET /api/volunteers/summary`, `POST /api/volunteers/{id}/approve`, `POST /api/volunteers/{id}/reject`, and `GET/POST/PUT /api/admins` (success, `401`, `403`, `404`, `422`, `429`, and `activity_logs`).
 - **Neon Staging Migration & Seeding:** Ran `php artisan migrate` (including filter indexes) and `php artisan db:seed --class=SkillSeeder` against Neon PostgreSQL (`esagip_staging`).
 - **Superadmin Creation & DB Verification:** Created the initial Superadmin account via `php artisan esagip:create-superadmin` (enforcing password strength rules) and verified both the Neon host connection and saved `superadmin` row via `php artisan tinker`.
 
-### 2. Manual `curl.exe` API Testing (`POST /api/admin/login`)
-Tested locally against `http://127.0.0.1:8000/api/admin/login` using PowerShell 5.1 stdin piping (`'...' | curl.exe ... -d "@-"`) so Windows PowerShell does not strip JSON double quotes:
+### 2. Manual `curl.exe` API Testing
+Tested locally against `http://127.0.0.1:8000/api` (connected to Neon `esagip_staging`) using PowerShell 5.1 stdin piping (`'...' | curl.exe ... -d "@-"`) so Windows PowerShell does not strip JSON double quotes:
 
-| Test Case | How It Was Tested (`curl.exe`) | Result & Observation |
+| Endpoint & Case | How It Was Tested (`curl.exe`) | Result & Observation |
 |---|---|---|
-| **Success (`200`)** | Piped valid Superadmin credentials (`'{"email":"<ADMIN_EMAIL>","password":"<PASSWORD>"}' \| curl.exe -X POST http://127.0.0.1:8000/api/admin/login -H "Accept: application/json" -H "Content-Type: application/json" -d "@-"`) | Returned `200 OK` with `{ "data": { "token": "<SANCTUM_TOKEN>", "user": { ..., "role": "superadmin", "permissions": [...] } }, "message": "Logged in." }` |
-| **Invalid Credentials (`401`)** | Piped valid email with an incorrect password via `-d "@-"` | Returned `401` with `{ "message": "Invalid email or password." }` |
-| **Validation Error (`422`)** | Piped an empty JSON object (`'{}' \| curl.exe ... -d "@-"`) | Returned `422` with `{ "message": "The given data was invalid.", "errors": { "email": [...], "password": [...] } }` |
+| `POST /api/admin/login` (`200`) | Piped valid Superadmin credentials (`'{"email":"<ADMIN_EMAIL>","password":"<PASSWORD>"}' \| curl.exe -X POST http://127.0.0.1:8000/api/admin/login -H "Accept: application/json" -H "Content-Type: application/json" -d "@-"`) | Returned `200 OK` with Sanctum token, `role: "superadmin"`, and all 6 permissions |
+| `POST /api/admin/login` (`401`) | Piped valid email with an incorrect password via `-d "@-"` | Returned `401` with `{ "message": "Invalid email or password." }` |
+| `POST /api/admin/login` (`422`) | Piped an empty JSON object (`'{}' \| curl.exe ... -d "@-"`) | Returned `422` with `{ "message": "The given data was invalid.", "errors": { "email": [...], "password": [...] } }` |
+| `GET /api/skills` (`200`) | `curl.exe -X GET http://127.0.0.1:8000/api/skills -H "Accept: application/json"` | Returned `200 OK` with all 15 seeded Barangay Santolan skills (no auth required) |
+| `GET /api/volunteers` (`200`) | `curl.exe -X GET "http://127.0.0.1:8000/api/volunteers?status=pending&page=1&per_page=15" -H "Accept: application/json" -H "Authorization: Bearer <ADMIN_TOKEN>"` | Returned `200 OK` with pending volunteer record, skills, contact details, and pagination `meta` |
+| `POST /api/volunteers/{id}/approve` (`200`) | `curl.exe -X POST http://127.0.0.1:8000/api/volunteers/<ID>/approve -H "Accept: application/json" -H "Authorization: Bearer <ADMIN_TOKEN>"` | Returned `200 OK` with `status: "approved"`, `approved_by`, `approved_at`, and `"message": "Volunteer approved."` |
