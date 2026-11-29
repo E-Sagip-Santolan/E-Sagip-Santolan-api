@@ -12,6 +12,23 @@ Living changelog tracking every backend update across Phases 1–8 for `esagip-a
 
 ## Phase 2 — Accounts, Roles and Approval
 
+### Update 2.11: QA Hotfix — Restore Dropped Volunteer/Admin Routes & Admin Hardening
+*November 29, 2026 — 8:15 AM PHT*
+
+**Brief description:**
+Restored the 7 volunteer and admin routes in `routes/api.php` that were dropped during PR #15's merge conflict, and implemented QA's two security hardening suggestions in `AdminController::update()`.
+
+**What changed:**
+- Restored `GET /api/volunteers`, `GET /api/volunteers/summary`, `POST /api/volunteers/{id}/approve`, `POST /api/volunteers/{id}/reject` (under `permission:volunteer_approvals`), and `GET /api/admins`, `POST /api/admins`, `PUT /api/admins/{id}` (under `role:superadmin`) in `routes/api.php`.
+- Updated `AdminController::update()` to revoke all Sanctum tokens when `is_active` is set to `false`, and to return `422` if a `superadmin` tries to disable or demote their own account.
+- Added PHPUnit coverage in `tests/Feature/AdminManagementTest.php` and documented QA results in `docs/system-design.md`.
+
+**Verification & Documentation Notes:**
+- PHPUnit: `php artisan test` — **51 / 51 tests passing**.
+- **Next step:** Merge `fix/phase2-dropoffapiendpoints` into `main` so Render redeploys all 15 Phase 2 routes for QA re-testing.
+
+---
+
 ### Update 2.7: Own Profile (`GET /api/me`, `PUT /api/me`)
 *November 28, 2026 — 9:58 PM PHT*
 

@@ -98,6 +98,26 @@ class AdminController extends Controller
 
         $data = $request->validated();
 
+        // Prevent a superadmin from locking themselves out by disabling or demoting their own account.
+        if ($admin->id === $request->user()->id) {
+            $selfErrors = [];
+
+            if (array_key_exists('is_active', $data) && ! (bool) $data['is_active']) {
+                $selfErrors['is_active'] = ['You cannot disable your own superadmin account.'];
+            }
+
+            if (array_key_exists('role', $data) && $data['role'] !== User::ROLE_SUPERADMIN) {
+                $selfErrors['role'] = ['You cannot demote your own superadmin account.'];
+            }
+
+            if ($selfErrors !== []) {
+                return response()->json([
+                    'message' => 'The given data was invalid.',
+                    'errors' => $selfErrors,
+                ], 422);
+            }
+        }
+
         DB::transaction(function () use ($request, $admin, $data) {
             $updates = [];
 
@@ -115,6 +135,11 @@ class AdminController extends Controller
 
             if ($updates !== []) {
                 $admin->update($updates);
+            }
+
+            // Revoke all Sanctum tokens immediately when an admin account is disabled.
+            if (array_key_exists('is_active', $data) && ! (bool) $data['is_active']) {
+                $admin->tokens()->delete();
             }
 
             if ($admin->isSuperadmin()) {
