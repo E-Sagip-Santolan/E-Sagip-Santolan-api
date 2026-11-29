@@ -28,6 +28,8 @@ return Application::configure(basePath: dirname(__DIR__))
             'approved_volunteer' => EnsureApprovedVolunteer::class,
             'operations.view' => EnsureOperationsViewer::class,
         ]);
+
+        $middleware->trustProxies(at: '*');
     })
     ->withExceptions(function (Exceptions $exceptions) {
         // Always answer /api requests with JSON, even without an Accept header

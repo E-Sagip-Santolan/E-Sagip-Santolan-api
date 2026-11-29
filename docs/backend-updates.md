@@ -11,7 +11,7 @@ Living changelog tracking every backend update across Phases 1–8 for `esagip-a
 ---
 
 ## Phase 3 — Operations and Sign-Up
-
+https://github.com/E-Sagip-Santolan/E-Sagip-Santolan-api/pull/23/conflict?name=docs%252Fbackend-updates.md&ancestor_oid=d1fb05ac93406326dca96312070f1db8abec23a4&base_oid=42b6a2f13f86faaaf55d29849c763b5954e85b53&head_oid=3398ecb328623499c9ba58c6c3e77662139d1d2b
 ### Update 3.9: Valid ID Upload on Registration & Admin-Only ID Review
 *November 29, 2026 — 2:35 PM PHT*
 
