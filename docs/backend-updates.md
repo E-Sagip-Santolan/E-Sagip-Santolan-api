@@ -10,6 +10,26 @@ Living changelog tracking every backend update across Phases 1–8 for `esagip-a
 
 ---
 
+## Phase 3 — Operations and Sign-Up
+
+### Update 3.1: Phase 3 ERD, API Contract & Postman Collection
+*November 29, 2026*
+
+**Brief description:**
+Documented the Phase 3 operations and volunteer sign-up contract for the mobile app and web admin portal.
+
+**What changed:**
+- Updated `docs/erd.dbml` with operation end time, web-configured safety reminder text, and reminder version fields; existing operation-skill, signup, and safety-acknowledgment tables remain unchanged.
+- Expanded `docs/api.md` with the 11 Phase 3 operation, signup, and task endpoints, their role/permission rules, request and response shapes, derived operation states, and activity-log actions.
+- Added the corresponding dummy-data requests under the Mobile App and Web Admin Portal folders in `docs/postman/esagip-api.postman_collection.json`.
+- Updated Phase 3 and Phase 4 requirements and marked the API/Postman documentation checklist item complete in `docs/system-design.md`.
+
+**Verification & Documentation Notes:**
+- Documentation-only update; no application code, migrations, or runtime behavior changed.
+- **Next step:** Implement and test the Phase 3 endpoints and database migrations.
+
+---
+
 ## Phase 2 — Accounts, Roles and Approval
 
 ### Update 2.11: QA Hotfix — Restore Dropped Volunteer/Admin Routes & Admin Hardening

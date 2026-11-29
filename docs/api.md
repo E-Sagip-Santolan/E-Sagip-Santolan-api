@@ -1,4 +1,4 @@
-# E-Sagip API (Phase 2)
+# E-Sagip API (Phase 2 & Phase 3)
 
 Base URL (local): `http://127.0.0.1:8000/api`
 Base URL (live): `https://e-sagip-santolan-api-1.onrender.com/api`
@@ -57,7 +57,7 @@ Error:
 
 ### Activity logging
 
-Every sign-in (`POST /api/login`, `POST /api/admin/login`) and every admin action (`approve`, `reject`, `create admin`, `update admin`) writes a row to `activity_logs` with `user_id`, `action`, `module`, `details`, `ip_address`, and `created_at`. Passwords and tokens are never logged.
+Every sign-in (`POST /api/login`, `POST /api/admin/login`) and every admin action (`approve`, `reject`, `create admin`, `update admin`, create/update/cancel/complete operation, or remove signup) writes a row to `activity_logs` with `user_id`, `action`, `module`, `details`, `ip_address`, and `created_at`. Phase 3 actions use `operation_created`, `operation_updated`, `operation_cancelled`, `operation_completed`, and `signup_removed`. Passwords and tokens are never logged.
 
 ### Roles, statuses, and permissions
 
@@ -133,6 +133,17 @@ Every endpoint below can return `429`. Every protected endpoint can return `401`
 | GET | `/api/admins` | `superadmin` only | List admin accounts |
 | POST | `/api/admins` | `superadmin` only | Create an admin account — logs action with IP |
 | PUT | `/api/admins/{id}` | `superadmin` only | Edit an admin (`name`, `role`, `permissions`, `is_active`) — logs action with IP |
+| GET | `/api/operations` | Approved active volunteer, active admin with `operation_management`, or `superadmin` | List and filter operations |
+| GET | `/api/operations/{id}` | Approved active volunteer, active admin with `operation_management`, or `superadmin` | Get operation details and safety reminder |
+| POST | `/api/operations` | Active admin with `operation_management`, or `superadmin` | Create an operation — logs action with IP |
+| PUT | `/api/operations/{id}` | Active admin with `operation_management`, or `superadmin` | Update or revive an operation — logs action with IP |
+| POST | `/api/operations/{id}/cancel` | Active admin with `operation_management`, or `superadmin` | Cancel an operation — logs action with IP |
+| POST | `/api/operations/{id}/complete` | Active admin with `operation_management`, or `superadmin` | Mark an operation completed — logs action with IP |
+| GET | `/api/operations/{id}/signups` | Active admin with `operation_management`, or `superadmin` | List operation sign-ups with volunteer contact details |
+| DELETE | `/api/operations/{id}/signups/{userId}` | Active admin with `operation_management`, or `superadmin` | Remove a volunteer sign-up and free the slot — logs action with IP |
+| POST | `/api/operations/{id}/signup` | Approved active volunteer | Sign up and acknowledge the current safety reminder |
+| POST | `/api/operations/{id}/cancel-signup` | Approved active volunteer | Cancel own sign-up before the operation starts |
+| GET | `/api/my-tasks` | Approved active volunteer | List own active signed-up operations |
 
 ---
 
@@ -717,6 +728,388 @@ Errors:
 | 401, 429 | See standard errors |
 
 ---
+
+### Phase 3: Operations and Sign-Ups
+
+For these endpoints, an `admin` must be active and have `operation_management`; an active `superadmin` is also authorized. Volunteer access requires an active, approved volunteer account. Pending/rejected volunteers, disabled accounts, and roles without the required access receive `403`. Missing/invalid credentials receive `401`.
+
+Operation `status` is the stored state (`scheduled`, `completed`, or `cancelled`). `display_status` is derived in this order: `cancelled` when stored status is cancelled; `completed` when stored status is completed or the current time is at/after `ends_at`; `ongoing` when current time is at/after `starts_at` and before `ends_at`; otherwise `scheduled`. Reaching `ends_at` therefore ends a scheduled operation automatically. Cancelling and completing may replace either existing state. `PUT /api/operations/{id}` may set `status` to `scheduled` to revive a cancelled operation.
+
+`signed_up_count` counts sign-ups whose status is `signed_up`; `remaining_slots` is `max(volunteer_slots - signed_up_count, 0)`; `is_full` is true when no slots remain. `is_signed_up` is true for the requesting volunteer if they have an active sign-up, and false for admins. Volunteers see only scheduled and ongoing operations; admins can list all states. Text search matches title, description, location, and required-skill names.
+
+Operation object:
+
+```json
+{
+  "id": 7,
+  "title": "Community Relief Distribution",
+  "description": "Distribute relief packs to residents.",
+  "location": "Santolan Multi-Purpose Hall",
+  "starts_at": "2026-12-10T08:00:00+08:00",
+  "ends_at": "2026-12-10T16:00:00+08:00",
+  "volunteer_slots": 10,
+  "status": "scheduled",
+  "display_status": "scheduled",
+  "signed_up_count": 4,
+  "remaining_slots": 6,
+  "is_full": false,
+  "is_signed_up": true,
+  "skills": [
+    { "id": 1, "name": "First Aid", "category": "Medical" }
+  ],
+  "created_at": "2026-11-29T09:00:00+08:00"
+}
+```
+
+#### GET /api/operations
+
+Who: approved active volunteers, active admins with `operation_management`, or `superadmin`.
+
+Query parameters (all optional):
+
+| Param | Example | Meaning |
+|---|---|---|
+| `status` | `ongoing` | Filter by `display_status`: `scheduled`, `ongoing`, `completed`, or `cancelled`. |
+| `skill` | `1` | Filter by required skill ID. |
+| `search` | `relief` | Case-insensitive match against title, description, location, and required-skill names. |
+| `page` | `1` | Page number (default `1`). |
+| `per_page` | `15` | Page size (default `15`, max `50`). |
+
+Volunteers receive only `scheduled` and `ongoing` operations. Admins receive all operation states. Each item uses the Operation object shape above.
+
+Success (200):
+
+```json
+{
+  "data": [],
+  "message": "OK",
+  "meta": { "page": 1, "per_page": 15, "total": 0, "last_page": 1 }
+}
+```
+
+Errors:
+
+| Code | Meaning |
+|---|---|
+| 401 | Missing, wrong, or expired token. |
+| 403 | Account is disabled, volunteer is not approved, or admin lacks `operation_management`. |
+| 422 | Invalid filter or pagination value. |
+| 429 | Too many requests. |
+
+#### GET /api/operations/{id}
+
+Who: approved active volunteers, active admins with `operation_management`, or `superadmin`.
+
+Request: no body.
+
+Volunteers can retrieve only scheduled and ongoing operations; completed or cancelled operations are not visible to them. Admins can retrieve operations in all states.
+
+Success (200): Operation object as above, plus the safety reminder fields:
+
+```json
+{
+  "data": {
+    "id": 7,
+    "title": "Community Relief Distribution",
+    "description": "Distribute relief packs to residents.",
+    "location": "Santolan Multi-Purpose Hall",
+    "starts_at": "2026-12-10T08:00:00+08:00",
+    "ends_at": "2026-12-10T16:00:00+08:00",
+    "volunteer_slots": 10,
+    "status": "scheduled",
+    "display_status": "scheduled",
+    "signed_up_count": 4,
+    "remaining_slots": 6,
+    "is_full": false,
+    "is_signed_up": true,
+    "safety_reminder": "Wear closed-toe shoes and follow the team lead's instructions.",
+    "safety_reminder_version": "1.0",
+    "skills": [
+      { "id": 1, "name": "First Aid", "category": "Medical" }
+    ],
+    "created_at": "2026-11-29T09:00:00+08:00"
+  },
+  "message": "OK"
+}
+```
+
+Errors:
+
+| Code | Meaning |
+|---|---|
+| 401 | Missing, wrong, or expired token. |
+| 403 | Account is disabled, volunteer is not approved, or admin lacks `operation_management`. |
+| 404 | Operation not found or is not visible to the requesting volunteer. |
+| 429 | Too many requests. |
+
+#### POST /api/operations
+
+Who: active admins with `operation_management`, or `superadmin`. Creates a scheduled operation and logs `operation_created` in module `operations`, including the request IP.
+
+Request:
+
+```json
+{
+  "title": "Community Relief Distribution",
+  "description": "Distribute relief packs to residents.",
+  "location": "Santolan Multi-Purpose Hall",
+  "starts_at": "2026-12-10T08:00:00+08:00",
+  "ends_at": "2026-12-10T16:00:00+08:00",
+  "volunteer_slots": 10,
+  "safety_reminder": "Wear closed-toe shoes and follow the team lead's instructions.",
+  "skills": [1, 4]
+}
+```
+
+`ends_at` must be later than `starts_at`; `volunteer_slots` must be at least `1`; every skill ID must exist. New reminders start at version `1.0`.
+
+Success (201): same response shape as `GET /api/operations/{id}`, with the created operation and `"message": "Operation created."`
+
+Errors:
+
+| Code | Meaning |
+|---|---|
+| 401 | Missing, wrong, or expired token. |
+| 403 | Caller is a volunteer, disabled, or lacks `operation_management`. |
+| 422 | Invalid fields, end time not after start time, slots below `1`, or invalid skill IDs. |
+| 429 | Too many requests. |
+
+#### PUT /api/operations/{id}
+
+Who: active admins with `operation_management`, or `superadmin`. Updates only supplied fields among `title`, `description`, `location`, `starts_at`, `ends_at`, `volunteer_slots`, `safety_reminder`, and `skills`. If `skills` is sent, it replaces the required-skill list. A changed `safety_reminder` increments `safety_reminder_version` (for example, `1.0` to `1.1`); unchanged reminder text does not change the version. `volunteer_slots` cannot be lowered below the current `signed_up_count`. Set `status` to `scheduled` only to revive a cancelled operation; use the cancel/complete actions to set those states. Logs `operation_updated` in module `operations`, including the request IP.
+
+Request (partial):
+
+```json
+{
+  "ends_at": "2026-12-10T17:00:00+08:00",
+  "volunteer_slots": 12,
+  "safety_reminder": "Wear closed-toe shoes, bring water, and follow the team lead's instructions.",
+  "skills": [1, 2]
+}
+```
+
+Success (200): same response shape as `GET /api/operations/{id}`, with the updated operation and `"message": "Operation updated."`
+
+Errors:
+
+| Code | Meaning |
+|---|---|
+| 401 | Missing, wrong, or expired token. |
+| 403 | Caller is a volunteer, disabled, or lacks `operation_management`. |
+| 404 | Operation not found. |
+| 422 | Invalid fields, invalid skill IDs, end time not after start time, or slots lower than current sign-ups. |
+| 429 | Too many requests. |
+
+#### POST /api/operations/{id}/cancel
+
+Who: active admins with `operation_management`, or `superadmin`. Sets stored status to `cancelled`, including when the operation has started, and logs `operation_cancelled` in module `operations` with the request IP. Existing sign-ups remain recorded. Volunteers cannot cancel their sign-up while the operation is cancelled; the action is available again if it is revived before `starts_at`.
+
+Request: no body.
+
+Success (200):
+
+```json
+{
+  "data": {
+    "id": 7,
+    "status": "cancelled",
+    "display_status": "cancelled"
+  },
+  "message": "Operation cancelled."
+}
+```
+
+Errors:
+
+| Code | Meaning |
+|---|---|
+| 401 | Missing, wrong, or expired token. |
+| 403 | Caller is a volunteer, disabled, or lacks `operation_management`. |
+| 404 | Operation not found. |
+| 429 | Too many requests. |
+
+#### POST /api/operations/{id}/complete
+
+Who: active admins with `operation_management`, or `superadmin`. Sets stored status to `completed`, including before `ends_at` or after cancellation, and logs `operation_completed` in module `operations` with the request IP.
+
+Request: no body.
+
+Success (200):
+
+```json
+{
+  "data": {
+    "id": 7,
+    "status": "completed",
+    "display_status": "completed"
+  },
+  "message": "Operation completed."
+}
+```
+
+Errors:
+
+| Code | Meaning |
+|---|---|
+| 401 | Missing, wrong, or expired token. |
+| 403 | Caller is a volunteer, disabled, or lacks `operation_management`. |
+| 404 | Operation not found. |
+| 429 | Too many requests. |
+
+#### GET /api/operations/{id}/signups
+
+Who: active admins with `operation_management`, or `superadmin`. Volunteers cannot access this endpoint or other volunteers' contact details.
+
+Request: no body. Query parameters: `page` (default `1`) and `per_page` (default `15`, max `50`).
+
+Success (200):
+
+```json
+{
+  "data": [
+    {
+      "user_id": 12,
+      "name": "Juan Dela Cruz",
+      "email": "juan@example.com",
+      "contact_number": "09171234567",
+      "address_area": "Zone 1, Sgt. de Leon St., Santolan",
+      "status": "signed_up",
+      "acknowledged_at": "2026-11-29T09:10:00+08:00",
+      "reminder_version": "1.0"
+    }
+  ],
+  "message": "OK",
+  "meta": { "page": 1, "per_page": 15, "total": 1, "last_page": 1 }
+}
+```
+
+Errors:
+
+| Code | Meaning |
+|---|---|
+| 401 | Missing, wrong, or expired token. |
+| 403 | Caller is a volunteer, disabled, or lacks `operation_management`. |
+| 404 | Operation not found. |
+| 422 | Invalid pagination value. |
+| 429 | Too many requests. |
+
+#### DELETE /api/operations/{id}/signups/{userId}
+
+Who: active admins with `operation_management`, or `superadmin`. Allowed only before `starts_at`; marks the sign-up cancelled, frees the slot, and logs `signup_removed` in module `operations` with the request IP.
+
+Success (200):
+
+```json
+{
+  "data": {
+    "operation_id": 7,
+    "user_id": 12,
+    "status": "cancelled"
+  },
+  "message": "Volunteer removed from operation."
+}
+```
+
+Errors:
+
+| Code | Meaning |
+|---|---|
+| 401 | Missing, wrong, or expired token. |
+| 403 | Caller is a volunteer, disabled, or lacks `operation_management`. |
+| 404 | Operation or active sign-up not found. |
+| 422 | Operation has already started. |
+| 429 | Too many requests. |
+
+#### POST /api/operations/{id}/signup
+
+Who: approved active volunteers only. An operation must be scheduled and `starts_at` must be in the future. Sign-up and safety acknowledgment are saved together in a transaction that locks the operation row to prevent overbooking. Duplicate sign-ups, full operations, and stale reminder versions are rejected. Volunteers do not need to hold one of the operation's required skills to sign up.
+
+Request:
+
+```json
+{
+  "safety_acknowledged": true,
+  "reminder_version": "1.0"
+}
+```
+
+Success (201):
+
+```json
+{
+  "data": {
+    "operation_id": 7,
+    "user_id": 12,
+    "status": "signed_up",
+    "acknowledged_at": "2026-11-29T09:10:00+08:00",
+    "reminder_version": "1.0"
+  },
+  "message": "Signed up for operation."
+}
+```
+
+Errors:
+
+| Code | Meaning |
+|---|---|
+| 401 | Missing, wrong, or expired token. |
+| 403 | Caller is an admin/superadmin, disabled, or volunteer is not approved. |
+| 404 | Operation not found. |
+| 422 | Safety acknowledgment is not true, reminder version is stale, operation is not scheduled or has started, operation is full, or volunteer already has an active sign-up. |
+| 429 | Too many requests. |
+
+#### POST /api/operations/{id}/cancel-signup
+
+Who: approved active volunteers only. Cancels only the caller's own sign-up and frees the slot. Allowed any time before `starts_at`, except while the operation is cancelled.
+
+Request: no body.
+
+Success (200):
+
+```json
+{
+  "data": {
+    "operation_id": 7,
+    "user_id": 12,
+    "status": "cancelled"
+  },
+  "message": "Sign-up cancelled."
+}
+```
+
+Errors:
+
+| Code | Meaning |
+|---|---|
+| 401 | Missing, wrong, or expired token. |
+| 403 | Caller is an admin/superadmin, disabled, or volunteer is not approved. |
+| 404 | Operation or caller's active sign-up not found. |
+| 422 | Operation has started or is cancelled. |
+| 429 | Too many requests. |
+
+#### GET /api/my-tasks
+
+Who: approved active volunteers only. Returns the caller's own active (`scheduled` or `ongoing`) operations with an active sign-up, using the Operation object shape. Cancelled and completed operations are omitted.
+
+Request: no body.
+
+Success (200):
+
+```json
+{
+  "data": [],
+  "message": "OK"
+}
+```
+
+Errors:
+
+| Code | Meaning |
+|---|---|
+| 401 | Missing, wrong, or expired token. |
+| 403 | Caller is an admin/superadmin, disabled, or volunteer is not approved. |
+| 429 | Too many requests. |
 
 ## 4. Open questions to confirm with the team
 
