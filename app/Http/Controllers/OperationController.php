@@ -192,6 +192,89 @@ class OperationController extends Controller
         });
     }
 
+    public function cancelSignup(Request $request, int $id): JsonResponse
+    {
+        $authenticatedUser = $request->user();
+
+        if (! $authenticatedUser instanceof User) {
+            return response()->json(['message' => 'Unauthenticated.'], 401);
+        }
+
+        return DB::transaction(function () use ($authenticatedUser, $id): JsonResponse {
+            $user = User::query()->lockForUpdate()->find($authenticatedUser->id);
+
+            if (! $user) {
+                return response()->json(['message' => 'Unauthenticated.'], 401);
+            }
+
+            if (! $user->isApprovedVolunteer()) {
+                return response()->json(['message' => 'You do not have access to this action.'], 403);
+            }
+
+            $operation = Operation::query()->lockForUpdate()->find($id);
+
+            if (! $operation) {
+                return response()->json(['message' => 'Not found.'], 404);
+            }
+
+            $signup = $operation->activeSignups()
+                ->where('user_id', $user->id)
+                ->first();
+
+            if (! $signup) {
+                return response()->json(['message' => 'Not found.'], 404);
+            }
+
+            if ($operation->status === Operation::STATUS_CANCELLED || ! $operation->starts_at->isFuture()) {
+                throw ValidationException::withMessages([
+                    'operation' => ['This sign-up can no longer be cancelled.'],
+                ]);
+            }
+
+            $signup->update(['status' => Signup::STATUS_CANCELLED]);
+            $user->syncOperationAvailability();
+
+            return response()->json([
+                'data' => [
+                    'operation_id' => $operation->id,
+                    'user_id' => $user->id,
+                    'status' => Signup::STATUS_CANCELLED,
+                ],
+                'message' => 'Sign-up cancelled.',
+            ], 200);
+        });
+    }
+
+    public function myTasks(Request $request): JsonResponse
+    {
+        $user = $request->user();
+
+        if (! $user instanceof User) {
+            return response()->json(['message' => 'Unauthenticated.'], 401);
+        }
+
+        $operations = Operation::query()
+            ->with('skills')
+            ->withCount(['activeSignups as signed_up_count'])
+            ->withExists([
+                'activeSignups as is_signed_up' => fn (Builder $signups) => $signups->where('user_id', $user->id),
+            ])
+            ->where('operations.status', Operation::STATUS_SCHEDULED)
+            ->where('operations.ends_at', '>', now())
+            ->whereHas(
+                'activeSignups',
+                fn (Builder $signups) => $signups->where('user_id', $user->id),
+            )
+            ->orderBy('operations.starts_at')
+            ->orderBy('operations.id')
+            ->get();
+
+        return response()->json([
+            'data' => OperationResource::collection($operations),
+            'message' => 'OK',
+        ], 200);
+    }
+
     private function operationQuery(Request $request): Builder
     {
         $query = Operation::query()

@@ -12,6 +12,23 @@ Living changelog tracking every backend update across Phases 1–8 for `esagip-a
 
 ## Phase 3 — Operations and Sign-Up
 
+### Update 3.5: Sign-Up Cancellation and My Tasks
+*November 29, 2026*
+
+**Brief description:**
+Added volunteer-owned sign-up cancellation and the active My Tasks list.
+
+**What changed:**
+- Added `POST /api/operations/{id}/cancel-signup` and `GET /api/my-tasks` behind Sanctum, API rate limiting, and approved-volunteer middleware.
+- Cancellation locks the volunteer and operation, changes only the caller's active sign-up to cancelled, frees the operation slot and same-day allowance, and synchronizes availability.
+- My Tasks returns only the caller's active sign-ups for scheduled operations that have not ended, ordered by start time and ID.
+- Added `OperationCancelAndMyTasksTest` coverage for permissions, cancellation limits, freed capacity/allowance, and task-list filtering.
+
+**Verification & Documentation Notes:**
+- PHPUnit: **88 / 88 tests passing (506 assertions)**, including all 5 cancellation and My Tasks feature tests.
+- Laravel Pint: all changed PHP files pass formatting checks.
+- **Next step:** Implement the remaining Phase 3 operation management endpoints.
+
 ### Update 3.4: Volunteer Operation Sign-Up
 *November 29, 2026*
 
