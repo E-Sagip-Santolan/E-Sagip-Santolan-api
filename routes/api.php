@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\AdminController;
 use App\Http\Controllers\AuthController;
+use App\Http\Controllers\OperationController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\SkillController;
 use App\Http\Controllers\VolunteerController;
@@ -29,6 +30,28 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
     Route::post('/logout', [AuthController::class, 'logout']);
     Route::get('/me', [ProfileController::class, 'show']);
     Route::put('/me', [ProfileController::class, 'update']);
+
+    Route::middleware('operations.view')->group(function () {
+        Route::get('/operations', [OperationController::class, 'index']);
+        Route::get('/operations/{id}', [OperationController::class, 'show']);
+    });
+
+    Route::middleware('permission:operation_management')->group(function () {
+        Route::post('/operations', [OperationController::class, 'store']);
+        Route::put('/operations/{id}', [OperationController::class, 'update']);
+        Route::post('/operations/{id}/cancel', [OperationController::class, 'cancel']);
+        Route::post('/operations/{id}/complete', [OperationController::class, 'complete']);
+        Route::get('/operations/{id}/signups', [OperationController::class, 'signups']);
+        Route::delete('/operations/{id}/signups/{userId}', [OperationController::class, 'removeSignup']);
+    });
+
+    Route::post('/operations/{id}/signup', [OperationController::class, 'signup'])
+        ->middleware('approved_volunteer');
+
+    Route::middleware('approved_volunteer')->group(function () {
+        Route::post('/operations/{id}/cancel-signup', [OperationController::class, 'cancelSignup']);
+        Route::get('/my-tasks', [OperationController::class, 'myTasks']);
+    });
 
     Route::middleware('permission:volunteer_approvals')->group(function () {
         Route::get('/volunteers', [VolunteerController::class, 'index']);

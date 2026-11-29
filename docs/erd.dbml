@@ -74,7 +74,10 @@ Table operations {
   description text
   location varchar [not null]
   starts_at timestamp [not null]
+  ends_at timestamp [not null]
   volunteer_slots int [not null]
+  safety_reminder text [not null]
+  safety_reminder_version varchar [not null, default: '1.0']
   status varchar [not null, default: 'scheduled', note: 'scheduled, completed or cancelled']
   checkin_code varchar
   created_by bigint [ref: > users.id]

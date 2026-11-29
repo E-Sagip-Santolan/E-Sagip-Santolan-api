@@ -1,0 +1,101 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use LogicException;
+
+class Operation extends Model
+{
+    public const STATUS_SCHEDULED = 'scheduled';
+
+    public const STATUS_COMPLETED = 'completed';
+
+    public const STATUS_CANCELLED = 'cancelled';
+
+    public const DISPLAY_ONGOING = 'ongoing';
+
+    protected $fillable = [
+        'title',
+        'description',
+        'location',
+        'starts_at',
+        'ends_at',
+        'volunteer_slots',
+        'safety_reminder',
+        'safety_reminder_version',
+        'status',
+        'checkin_code',
+        'created_by',
+    ];
+
+    /**
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'starts_at' => 'datetime',
+            'ends_at' => 'datetime',
+            'volunteer_slots' => 'integer',
+        ];
+    }
+
+    public function creator(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'created_by');
+    }
+
+    public function skills(): BelongsToMany
+    {
+        return $this->belongsToMany(Skill::class, 'operation_skills');
+    }
+
+    public function signups(): HasMany
+    {
+        return $this->hasMany(Signup::class);
+    }
+
+    public function activeSignups(): HasMany
+    {
+        return $this->signups()->where('status', Signup::STATUS_SIGNED_UP);
+    }
+
+    public function displayStatus(): string
+    {
+        $now = now();
+
+        if ($this->status === self::STATUS_CANCELLED) {
+            return self::STATUS_CANCELLED;
+        }
+
+        if ($this->status === self::STATUS_COMPLETED || $this->ends_at->lte($now)) {
+            return self::STATUS_COMPLETED;
+        }
+
+        if ($this->starts_at->lte($now) && $this->ends_at->gt($now)) {
+            return self::DISPLAY_ONGOING;
+        }
+
+        return self::STATUS_SCHEDULED;
+    }
+
+    public function isVisibleToVolunteers(): bool
+    {
+        return in_array($this->displayStatus(), [self::STATUS_SCHEDULED, self::DISPLAY_ONGOING], true);
+    }
+
+    public function bumpSafetyReminderVersion(): string
+    {
+        if (! preg_match('/^(\d+)\.(\d+)$/', $this->safety_reminder_version, $matches)) {
+            throw new LogicException('Safety reminder version must use major.minor format.');
+        }
+
+        $this->safety_reminder_version = $matches[1].'.'.((int) $matches[2] + 1);
+
+        return $this->safety_reminder_version;
+    }
+}

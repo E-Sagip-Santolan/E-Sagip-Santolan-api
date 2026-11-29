@@ -1,7 +1,7 @@
 {
   "info": {
-    "name": "E-Sagip API (Phase 2)",
-    "description": "Phase 2 REST API collection for E-Sagip (Barangay Santolan), divided into Mobile App and Web Admin Portal folders. Overlapping endpoints are labeled (mobile and web). Uses {{base_url}} and {{token}} variables with dummy data from docs/api.md.",
+    "name": "E-Sagip API (Phase 2 & Phase 3)",
+    "description": "Phase 2 and Phase 3 REST API collection for E-Sagip (Barangay Santolan), divided into Mobile App and Web Admin Portal folders. Overlapping endpoints are labeled (mobile and web). Uses {{base_url}} and {{token}} variables with dummy data from docs/api.md.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "item": [
@@ -266,6 +266,191 @@
               ]
             },
             "description": "Any authenticated user. Updates only the fields sent."
+          },
+          "response": []
+        },
+        {
+          "name": "List Operations (mobile and web)",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/operations?status=scheduled&skill=1&search=relief&page=1&per_page=15",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "operations"
+              ],
+              "query": [
+                { "key": "status", "value": "scheduled" },
+                { "key": "skill", "value": "1" },
+                { "key": "search", "value": "relief" },
+                { "key": "page", "value": "1" },
+                { "key": "per_page", "value": "15" }
+              ]
+            },
+            "description": "Approved active volunteers see scheduled and ongoing operations; authorized admins see all states."
+          },
+          "response": []
+        },
+        {
+          "name": "Get Operation Detail (mobile and web)",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/operations/7",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "operations",
+                "7"
+              ]
+            },
+            "description": "Approved active volunteers and authorized admins can view operation details and the safety reminder."
+          },
+          "response": []
+        },
+        {
+          "name": "Sign Up for Operation",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"safety_acknowledged\": true,\n  \"reminder_version\": \"1.0\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/operations/7/signup",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "operations",
+                "7",
+                "signup"
+              ]
+            },
+            "description": "Approved active volunteers can sign up before the operation starts after acknowledging the current safety reminder."
+          },
+          "response": []
+        },
+        {
+          "name": "Cancel Sign-Up",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/operations/7/cancel-signup",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "operations",
+                "7",
+                "cancel-signup"
+              ]
+            },
+            "description": "Approved active volunteers can cancel their own sign-up before the operation starts, unless it is cancelled."
+          },
+          "response": []
+        },
+        {
+          "name": "My Tasks",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/my-tasks",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "my-tasks"
+              ]
+            },
+            "description": "Returns the authenticated volunteer's own scheduled and ongoing operations with active sign-ups."
           },
           "response": []
         }
@@ -796,6 +981,308 @@
               ]
             },
             "description": "Superadmin only. Updates an admin account's name, role, permissions, or active state and writes an activity log entry."
+          },
+          "response": []
+        },
+        {
+          "name": "List Operations (mobile and web)",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/operations?status=scheduled&skill=1&search=relief&page=1&per_page=15",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "operations"
+              ],
+              "query": [
+                { "key": "status", "value": "scheduled" },
+                { "key": "skill", "value": "1" },
+                { "key": "search", "value": "relief" },
+                { "key": "page", "value": "1" },
+                { "key": "per_page", "value": "15" }
+              ]
+            },
+            "description": "Active admins with operation_management and superadmins can list and filter operations in all states."
+          },
+          "response": []
+        },
+        {
+          "name": "Get Operation Detail (mobile and web)",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/operations/7",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "operations",
+                "7"
+              ]
+            },
+            "description": "Active admins with operation_management and superadmins can view operation details."
+          },
+          "response": []
+        },
+        {
+          "name": "Create Operation",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Community Relief Distribution\",\n  \"description\": \"Distribute relief packs to residents.\",\n  \"location\": \"Santolan Multi-Purpose Hall\",\n  \"starts_at\": \"2026-12-10T08:00:00+08:00\",\n  \"ends_at\": \"2026-12-10T16:00:00+08:00\",\n  \"volunteer_slots\": 10,\n  \"safety_reminder\": \"Wear closed-toe shoes and follow the team lead's instructions.\",\n  \"skills\": [1, 4]\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/operations",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "operations"
+              ]
+            },
+            "description": "Active admins with operation_management and superadmins can create an operation. Writes an activity log entry."
+          },
+          "response": []
+        },
+        {
+          "name": "Update Operation",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"ends_at\": \"2026-12-10T17:00:00+08:00\",\n  \"volunteer_slots\": 12,\n  \"safety_reminder\": \"Wear closed-toe shoes, bring water, and follow the team lead's instructions.\",\n  \"skills\": [1, 2]\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/operations/7",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "operations",
+                "7"
+              ]
+            },
+            "description": "Updates operation details. Set status to scheduled in the body to revive a cancelled operation."
+          },
+          "response": []
+        },
+        {
+          "name": "Cancel Operation",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/operations/7/cancel",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "operations",
+                "7",
+                "cancel"
+              ]
+            },
+            "description": "Sets operation status to cancelled and records the admin action with IP address."
+          },
+          "response": []
+        },
+        {
+          "name": "Complete Operation",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/operations/7/complete",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "operations",
+                "7",
+                "complete"
+              ]
+            },
+            "description": "Sets operation status to completed and records the admin action with IP address."
+          },
+          "response": []
+        },
+        {
+          "name": "List Operation Sign-Ups",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/operations/7/signups?page=1&per_page=15",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "operations",
+                "7",
+                "signups"
+              ],
+              "query": [
+                { "key": "page", "value": "1" },
+                { "key": "per_page", "value": "15" }
+              ]
+            },
+            "description": "Lists volunteer sign-ups and contact details for authorized admins."
+          },
+          "response": []
+        },
+        {
+          "name": "Remove Volunteer from Operation",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/operations/7/signups/12",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "operations",
+                "7",
+                "signups",
+                "12"
+              ]
+            },
+            "description": "Removes the volunteer's sign-up before the operation starts, freeing the slot and recording the admin action with IP address."
           },
           "response": []
         }

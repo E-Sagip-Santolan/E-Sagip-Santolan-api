@@ -10,6 +10,155 @@ Living changelog tracking every backend update across Phases 1–8 for `esagip-a
 
 ---
 
+## Phase 3 — Operations and Sign-Up
+
+### Update 3.8: Admin Sign-Up Roster and Removal
+*November 29, 2026*
+
+**Brief description:**
+Added protected admin endpoints for listing operation sign-ups and removing a volunteer before an operation starts.
+
+**What changed:**
+- Added `OperationSignupListResource` and `ListOperationSignupsRequest` for the admin roster response and pagination validation.
+- Added `GET /api/operations/{id}/signups` and `DELETE /api/operations/{id}/signups/{userId}` behind Sanctum, API rate limiting, and `operation_management` permission middleware.
+- Listed active sign-ups with volunteer contact details, safety acknowledgment data, ordering, and pagination metadata.
+- Added transactional sign-up removal with volunteer/operation row locks, same-day allowance and availability synchronization, and `signup_removed` activity logging with request IP.
+- Added `OperationAdminSignupsTest` coverage for permissions, pagination, contact data, removal, availability, same-day allowance, and activity logging.
+
+**Verification & Documentation Notes:**
+- PHPUnit: `php artisan test` — **107 / 107 tests passing (622 assertions)**, including all 7 admin sign-up tests.
+- Laravel Pint: all changed PHP files pass formatting checks.
+- **Next step:** Complete the Phase 3 integration and QA sign-off.
+
+### Update 3.7: Cancel and Complete Operations
+*November 29, 2026*
+
+**Brief description:**
+Added the admin endpoints for cancelling and completing operations.
+
+**What changed:**
+- Added `POST /api/operations/{id}/cancel` and `POST /api/operations/{id}/complete` behind Sanctum, API rate limiting, and `operation_management` permission middleware.
+- Added locked, transactional status transitions that allow either action regardless of the operation's current state or start/end time.
+- Preserved active sign-ups while synchronizing the affected volunteers' operation availability.
+- Recorded `operation_cancelled` and `operation_completed` activity entries with request IP addresses.
+- Added `OperationStatusTest` coverage for permissions, status changes, availability, sign-up preservation, and activity logs.
+
+**Verification & Documentation Notes:**
+- PHPUnit: `php artisan test` — **100 / 100 tests passing (587 assertions)**, including all 5 new operation status tests.
+- Laravel Pint: all changed PHP files pass formatting checks.
+- **Next step:** Implement the remaining Phase 3 operation management endpoints.
+
+### Update 3.6: Create and Update Operations
+*November 29, 2026*
+
+**Brief description:**
+Implemented authorized operation creation and partial updates with validation, transactional guards, skill synchronization, and activity logging.
+
+**What changed:**
+- Added `StoreOperationRequest` and `UpdateOperationRequest` for operation input validation.
+- Added `POST /api/operations` and `PUT /api/operations/{id}` behind Sanctum, API rate limiting, and `operation_management` permission middleware.
+- Normalized operation times to UTC, synchronized supplied skills, and returned the operation detail resource.
+- Added locked updates with effective start/end validation, active-sign-up slot protection, cancelled-only revival, and safety-reminder version increments when trimmed text changes.
+- Recorded `operation_created` and `operation_updated` activity entries with request IP addresses.
+- Added `OperationWriteTest` coverage for permissions, successful writes, validation, status transitions, skills, reminders, and activity logs.
+
+**Verification & Documentation Notes:**
+- PHPUnit: **95 / 95 tests passing (557 assertions)**, including all 7 operation write feature tests.
+- Laravel Pint: all changed PHP files pass formatting checks.
+- **Next step:** Implement operation cancellation and completion.
+
+### Update 3.5: Sign-Up Cancellation and My Tasks
+*November 29, 2026*
+
+**Brief description:**
+Added volunteer-owned sign-up cancellation and the active My Tasks list.
+
+**What changed:**
+- Added `POST /api/operations/{id}/cancel-signup` and `GET /api/my-tasks` behind Sanctum, API rate limiting, and approved-volunteer middleware.
+- Cancellation locks the volunteer and operation, changes only the caller's active sign-up to cancelled, frees the operation slot and same-day allowance, and synchronizes availability.
+- My Tasks returns only the caller's active sign-ups for scheduled operations that have not ended, ordered by start time and ID.
+- Added `OperationCancelAndMyTasksTest` coverage for permissions, cancellation limits, freed capacity/allowance, and task-list filtering.
+
+**Verification & Documentation Notes:**
+- PHPUnit: **88 / 88 tests passing (506 assertions)**, including all 5 cancellation and My Tasks feature tests.
+- Laravel Pint: all changed PHP files pass formatting checks.
+- **Next step:** Implement the remaining Phase 3 operation management endpoints.
+
+### Update 3.4: Volunteer Operation Sign-Up
+*November 29, 2026*
+
+**Brief description:**
+Implemented volunteer operation sign-up with capacity checks, safety acknowledgment, and the same-day operation limit.
+
+**What changed:**
+- Added `SignUpForOperationRequest` and `SignupResource` for request validation and the documented signup response.
+- Added `POST /api/operations/{id}/signup` behind Sanctum, API rate limiting, and the approved-volunteer middleware.
+- Saved the sign-up and safety acknowledgment transactionally, locking the volunteer and operation to prevent concurrent requests from bypassing the same-day limit or capacity check.
+- Enforced one active sign-up per Asia/Manila calendar date; cancelled sign-ups and sign-ups on cancelled operations do not block another operation that day.
+- Added `OperationSignupTest` coverage for permissions, validation, capacity, safety acknowledgment, and same-day blocking/release behavior.
+
+**Verification & Documentation Notes:**
+- PHPUnit: **81 / 81 tests passing (462 assertions)**, including all 8 operation sign-up feature tests.
+- Laravel Pint: all changed PHP files pass formatting checks.
+- **Next step:** Implement and test the remaining Phase 3 operation and sign-up endpoints.
+
+### Update 3.3: Operation Browse and Detail Endpoints
+*November 29, 2026*
+
+**Brief description:**
+Implemented authorized operation listing, filtering, and detail retrieval for the volunteer app and admin portal.
+
+**What changed:**
+- Added `ListOperationsRequest`, `OperationResource`, and `OperationDetailResource` to validate list filters and serialize the API contract.
+- Added `OperationController` and registered `GET /api/operations` and `GET /api/operations/{id}` behind Sanctum, API rate limiting, and `operations.view`.
+- Added derived-status SQL filtering, volunteer visibility restrictions, required-skill search, pagination metadata, sign-up counts, and detail safety-reminder fields.
+- Added `OperationViewTest` coverage for permissions, filters, pagination, derived values, detail responses, and errors.
+
+**Verification & Documentation Notes:**
+- PHPUnit: **73 / 73 tests passing (418 assertions)**.
+- Laravel Pint: changed endpoint PHP files pass formatting checks.
+- **Next step:** Implement operation creation, editing, cancellation, and completion.
+
+---
+
+### Update 3.2: Phase 3 Database and Model Foundations
+*November 29, 2026*
+
+**Brief description:**
+Added the Phase 3 operation model, access middleware, and migration updates while preserving the already-merged table-creation migrations.
+
+**What changed:**
+- Added an additive migration for required operation end-time and safety-reminder fields, legacy-row backfill, and operation/sign-up filter indexes. Existing Phase 3 table migrations were not edited or duplicated.
+- Added `Operation`, `Signup`, and `SafetyAcknowledgment` models and their relationships, operation display-state helpers, reminder-version incrementing, and volunteer operation-availability synchronization.
+- Registered the `approved_volunteer` and `operations.view` middleware aliases with server-side access checks.
+- Updated the existing operation seeder to create two idempotent dummy operations linked to seeded skills. It remains an explicit seeder and is not added to `DatabaseSeeder`.
+- Updated Phase 3 project scope and migration checklist documentation.
+
+**Verification & Documentation Notes:**
+- PHPUnit: **64 / 64 tests passing (350 assertions)**. Feature tests cover Phase 3 schema, foreign-key and uniqueness constraints, operation state/version/availability helpers, access middleware, and seeder behavior.
+- Laravel Pint: all changed PHP files pass formatting checks.
+- **Next step:** Implement and test the Phase 3 operation and sign-up endpoints.
+
+---
+
+### Update 3.1: Phase 3 ERD, API Contract & Postman Collection
+*November 29, 2026*
+
+**Brief description:**
+Documented the Phase 3 operations and volunteer sign-up contract for the mobile app and web admin portal.
+
+**What changed:**
+- Updated `docs/erd.dbml` with operation end time, web-configured safety reminder text, and reminder version fields; existing operation-skill, signup, and safety-acknowledgment tables remain unchanged.
+- Expanded `docs/api.md` with the 11 Phase 3 operation, signup, and task endpoints, their role/permission rules, request and response shapes, derived operation states, and activity-log actions.
+- Added the corresponding dummy-data requests under the Mobile App and Web Admin Portal folders in `docs/postman/esagip-api.postman_collection.json`.
+- Updated Phase 3 and Phase 4 requirements and marked the API/Postman documentation checklist item complete in `docs/system-design.md`.
+
+**Verification & Documentation Notes:**
+- Documentation-only update; no application code, migrations, or runtime behavior changed.
+- **Next step:** Implement and test the Phase 3 endpoints and database migrations.
+
+---
+
 ## Phase 2 — Accounts, Roles and Approval
 
 ### Update 2.11: QA Hotfix — Restore Dropped Volunteer/Admin Routes & Admin Hardening

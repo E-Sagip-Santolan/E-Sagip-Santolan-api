@@ -1,0 +1,607 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Http\Requests\StoreOperationRequest;
+use App\Http\Requests\UpdateOperationRequest;
+use App\Http\Requests\ListOperationsRequest;
+use App\Http\Requests\ListOperationSignupsRequest;
+use App\Http\Requests\SignUpForOperationRequest;
+use App\Http\Resources\OperationDetailResource;
+use App\Http\Resources\OperationResource;
+use App\Http\Resources\OperationSignupListResource;
+use App\Http\Resources\SignupResource;
+use App\Models\ActivityLog;
+use App\Models\Operation;
+use App\Models\Signup;
+use App\Models\User;
+use Carbon\Carbon;
+use DateTimeInterface;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+
+class OperationController extends Controller
+{
+    public function store(StoreOperationRequest $request): JsonResponse
+    {
+        $data = $request->validated();
+        $user = $request->user();
+
+        if (! $user instanceof User) {
+            return response()->json(['message' => 'Unauthenticated.'], 401);
+        }
+
+        $operation = DB::transaction(function () use ($data, $request, $user): Operation {
+            $operation = Operation::create([
+                'title' => $data['title'],
+                'description' => $data['description'] ?? null,
+                'location' => $data['location'],
+                'starts_at' => Carbon::parse($data['starts_at'])->utc(),
+                'ends_at' => Carbon::parse($data['ends_at'])->utc(),
+                'volunteer_slots' => $data['volunteer_slots'],
+                'safety_reminder' => trim($data['safety_reminder']),
+                'safety_reminder_version' => '1.0',
+                'status' => Operation::STATUS_SCHEDULED,
+                'created_by' => $user->id,
+            ]);
+
+            if (array_key_exists('skills', $data)) {
+                $operation->skills()->sync($data['skills']);
+            }
+
+            ActivityLog::record(
+                $user->id,
+                'operation_created',
+                'operations',
+                "Created operation #{$operation->id}.",
+                $request->ip(),
+            );
+
+            return $operation;
+        });
+
+        $operation->load('skills')->loadCount(['activeSignups as signed_up_count']);
+
+        return response()->json([
+            'data' => new OperationDetailResource($operation),
+            'message' => 'Operation created.',
+        ], 201);
+    }
+
+    public function update(UpdateOperationRequest $request, int $id): JsonResponse
+    {
+        $data = $request->validated();
+        $user = $request->user();
+
+        if (! $user instanceof User) {
+            return response()->json(['message' => 'Unauthenticated.'], 401);
+        }
+
+        return DB::transaction(function () use ($data, $id, $request, $user): JsonResponse {
+            $updatedFields = array_keys($data);
+            $operation = Operation::query()->lockForUpdate()->find($id);
+
+            if (! $operation) {
+                return response()->json(['message' => 'Not found.'], 404);
+            }
+
+            $effectiveStartsAt = array_key_exists('starts_at', $data)
+                ? Carbon::parse($data['starts_at'])->utc()
+                : $operation->starts_at->copy();
+            $effectiveEndsAt = array_key_exists('ends_at', $data)
+                ? Carbon::parse($data['ends_at'])->utc()
+                : $operation->ends_at->copy();
+
+            if (! $effectiveEndsAt->greaterThan($effectiveStartsAt)) {
+                throw ValidationException::withMessages([
+                    'ends_at' => ['The end time must be after the start time.'],
+                ]);
+            }
+
+            if (isset($data['volunteer_slots'])
+                && (int) $data['volunteer_slots'] < $operation->activeSignups()->count()) {
+                throw ValidationException::withMessages([
+                    'volunteer_slots' => ['The slot limit cannot be lower than the current sign-up count.'],
+                ]);
+            }
+
+            if (isset($data['status']) && $operation->status !== Operation::STATUS_CANCELLED) {
+                throw ValidationException::withMessages([
+                    'status' => ['Only cancelled operations can be returned to scheduled status.'],
+                ]);
+            }
+
+            if (array_key_exists('starts_at', $data)) {
+                $data['starts_at'] = $effectiveStartsAt;
+            }
+
+            if (array_key_exists('ends_at', $data)) {
+                $data['ends_at'] = $effectiveEndsAt;
+            }
+
+            if (array_key_exists('safety_reminder', $data)) {
+                $newReminder = trim($data['safety_reminder']);
+
+                if ($newReminder !== trim($operation->safety_reminder)) {
+                    $operation->bumpSafetyReminderVersion();
+                    $data['safety_reminder'] = $newReminder;
+                } else {
+                    unset($data['safety_reminder']);
+                }
+            }
+
+            $skills = $data['skills'] ?? null;
+            unset($data['skills']);
+
+            $operation->fill($data);
+            $operation->save();
+
+            if ($skills !== null) {
+                $operation->skills()->sync($skills);
+            }
+
+            ActivityLog::record(
+                $user->id,
+                'operation_updated',
+                'operations',
+                'Updated operation #'.$operation->id.' fields: '.implode(', ', $updatedFields).'.',
+                $request->ip(),
+            );
+
+            $operation->load('skills')->loadCount(['activeSignups as signed_up_count']);
+
+            return response()->json([
+                'data' => new OperationDetailResource($operation),
+                'message' => 'Operation updated.',
+            ], 200);
+        });
+    }
+
+    public function cancel(Request $request, int $id): JsonResponse
+    {
+        return $this->transitionStatus(
+            $request,
+            $id,
+            Operation::STATUS_CANCELLED,
+            'operation_cancelled',
+            'Operation cancelled.',
+        );
+    }
+
+    public function complete(Request $request, int $id): JsonResponse
+    {
+        return $this->transitionStatus(
+            $request,
+            $id,
+            Operation::STATUS_COMPLETED,
+            'operation_completed',
+            'Operation completed.',
+        );
+    }
+
+    public function signups(ListOperationSignupsRequest $request, int $id): JsonResponse
+    {
+        $filters = $request->validated();
+        $operation = Operation::query()->find($id);
+
+        if (! $operation) {
+            return response()->json(['message' => 'Not found.'], 404);
+        }
+
+        $page = (int) ($filters['page'] ?? 1);
+        $perPage = (int) ($filters['per_page'] ?? 15);
+        $signups = $operation->activeSignups()
+            ->with(['user.volunteerProfile', 'safetyAcknowledgment'])
+            ->orderBy('created_at')
+            ->orderBy('id')
+            ->paginate($perPage, ['*'], 'page', $page);
+
+        return response()->json([
+            'data' => OperationSignupListResource::collection($signups->items()),
+            'message' => 'OK',
+            'meta' => [
+                'page' => $signups->currentPage(),
+                'per_page' => $signups->perPage(),
+                'total' => $signups->total(),
+                'last_page' => $signups->lastPage(),
+            ],
+        ], 200);
+    }
+
+    public function removeSignup(Request $request, int $id, int $userId): JsonResponse
+    {
+        $admin = $request->user();
+
+        if (! $admin instanceof User) {
+            return response()->json(['message' => 'Unauthenticated.'], 401);
+        }
+
+        return DB::transaction(function () use ($request, $id, $userId, $admin): JsonResponse {
+            $volunteer = User::query()->lockForUpdate()->find($userId);
+            $operation = Operation::query()->lockForUpdate()->find($id);
+
+            if (! $operation || ! $volunteer) {
+                return response()->json(['message' => 'Not found.'], 404);
+            }
+
+            $signup = $operation->activeSignups()
+                ->where('user_id', $volunteer->id)
+                ->first();
+
+            if (! $signup) {
+                return response()->json(['message' => 'Not found.'], 404);
+            }
+
+            if (! $operation->starts_at->isFuture()) {
+                throw ValidationException::withMessages([
+                    'operation' => ['This operation has already started.'],
+                ]);
+            }
+
+            $signup->update(['status' => Signup::STATUS_CANCELLED]);
+            $volunteer->syncOperationAvailability();
+
+            ActivityLog::record(
+                $admin->id,
+                'signup_removed',
+                'operations',
+                "Removed volunteer #{$volunteer->id} from operation #{$operation->id}.",
+                $request->ip(),
+            );
+
+            return response()->json([
+                'data' => [
+                    'operation_id' => $operation->id,
+                    'user_id' => $volunteer->id,
+                    'status' => Signup::STATUS_CANCELLED,
+                ],
+                'message' => 'Volunteer removed from operation.',
+            ], 200);
+        });
+    }
+
+    public function index(ListOperationsRequest $request): JsonResponse
+    {
+        $filters = $request->validated();
+        $user = $request->user();
+        $now = now();
+        $query = $this->operationQuery($request);
+
+        if ($user instanceof User && $user->isApprovedVolunteer()) {
+            $query->where('operations.status', Operation::STATUS_SCHEDULED)
+                ->where('operations.ends_at', '>', $now);
+        }
+
+        if (isset($filters['status'])) {
+            $this->filterByDisplayStatus($query, $filters['status'], $now);
+        }
+
+        if (isset($filters['skill'])) {
+            $query->whereHas('skills', fn (Builder $skills) => $skills->where('skills.id', $filters['skill']));
+        }
+
+        if (isset($filters['search'])) {
+            $term = '%'.strtolower(trim($filters['search'])).'%';
+            $query->where(function (Builder $operations) use ($term) {
+                $operations->whereRaw('LOWER(operations.title) LIKE ?', [$term])
+                    ->orWhereRaw('LOWER(operations.description) LIKE ?', [$term])
+                    ->orWhereRaw('LOWER(operations.location) LIKE ?', [$term])
+                    ->orWhereHas(
+                        'skills',
+                        fn (Builder $skills) => $skills->whereRaw('LOWER(skills.name) LIKE ?', [$term]),
+                    );
+            });
+        }
+
+        $perPage = (int) ($filters['per_page'] ?? 15);
+        $page = (int) ($filters['page'] ?? 1);
+        $operations = $query
+            ->orderBy('operations.starts_at')
+            ->orderBy('operations.id')
+            ->paginate($perPage, ['operations.*'], 'page', $page);
+
+        return response()->json([
+            'data' => OperationResource::collection($operations->items()),
+            'message' => 'OK',
+            'meta' => [
+                'page' => $operations->currentPage(),
+                'per_page' => $operations->perPage(),
+                'total' => $operations->total(),
+                'last_page' => $operations->lastPage(),
+            ],
+        ], 200);
+    }
+
+    public function show(Request $request, int $id): JsonResponse
+    {
+        $operation = $this->operationQuery($request)->find($id);
+
+        if (! $operation) {
+            return response()->json(['message' => 'Not found.'], 404);
+        }
+
+        $user = $request->user();
+        if ($user instanceof User && $user->isApprovedVolunteer() && ! $operation->isVisibleToVolunteers()) {
+            return response()->json(['message' => 'Not found.'], 404);
+        }
+
+        return response()->json([
+            'data' => new OperationDetailResource($operation),
+            'message' => 'OK',
+        ], 200);
+    }
+
+    public function signup(SignUpForOperationRequest $request, int $id): JsonResponse
+    {
+        $authenticatedUser = $request->user();
+
+        if (! $authenticatedUser instanceof User) {
+            return response()->json(['message' => 'Unauthenticated.'], 401);
+        }
+
+        $data = $request->validated();
+
+        return DB::transaction(function () use ($authenticatedUser, $data, $id): JsonResponse {
+            $user = User::query()->lockForUpdate()->find($authenticatedUser->id);
+
+            if (! $user) {
+                return response()->json(['message' => 'Unauthenticated.'], 401);
+            }
+
+            if (! $user->isApprovedVolunteer()) {
+                return response()->json(['message' => 'You do not have access to this action.'], 403);
+            }
+
+            $operation = Operation::query()->lockForUpdate()->find($id);
+
+            if (! $operation) {
+                return response()->json(['message' => 'Not found.'], 404);
+            }
+
+            if ($operation->status !== Operation::STATUS_SCHEDULED || ! $operation->starts_at->isFuture()) {
+                throw ValidationException::withMessages([
+                    'operation' => ['Only scheduled operations that have not started can be joined.'],
+                ]);
+            }
+
+            $existingSignup = $operation->signups()->where('user_id', $user->id)->first();
+
+            if ($existingSignup && $existingSignup->status === Signup::STATUS_SIGNED_UP) {
+                throw ValidationException::withMessages([
+                    'operation' => ['You have already signed up for this operation.'],
+                ]);
+            }
+
+            $manilaStart = $operation->starts_at->copy()->setTimezone('Asia/Manila');
+            $dayStart = $manilaStart->copy()->startOfDay()->setTimezone(config('app.timezone'));
+            $dayEnd = $manilaStart->copy()->addDay()->startOfDay()->setTimezone(config('app.timezone'));
+            $hasSameDaySignup = $user->signups()
+                ->where('status', Signup::STATUS_SIGNED_UP)
+                ->whereHas('operation', function (Builder $operations) use ($dayStart, $dayEnd) {
+                    $operations->where('operations.status', '!=', Operation::STATUS_CANCELLED)
+                        ->where('operations.starts_at', '>=', $dayStart->toDateTimeString())
+                        ->where('operations.starts_at', '<', $dayEnd->toDateTimeString());
+                })
+                ->exists();
+
+            if ($hasSameDaySignup) {
+                throw ValidationException::withMessages([
+                    'operation' => ['You already have an active sign-up for another operation on this day.'],
+                ]);
+            }
+
+            if ($operation->activeSignups()->count() >= $operation->volunteer_slots) {
+                throw ValidationException::withMessages([
+                    'operation' => ['This operation is full.'],
+                ]);
+            }
+
+            if ($data['reminder_version'] !== $operation->safety_reminder_version) {
+                throw ValidationException::withMessages([
+                    'reminder_version' => ['The safety reminder has changed. Review it before signing up.'],
+                ]);
+            }
+
+            if ($existingSignup) {
+                $existingSignup->update([
+                    'status' => Signup::STATUS_SIGNED_UP,
+                    'created_at' => now(),
+                ]);
+                $signup = $existingSignup;
+            } else {
+                $signup = $operation->signups()->create([
+                    'user_id' => $user->id,
+                    'status' => Signup::STATUS_SIGNED_UP,
+                    'created_at' => now(),
+                ]);
+            }
+
+            $signup->safetyAcknowledgment()->updateOrCreate(
+                ['signup_id' => $signup->id],
+                [
+                    'reminder_version' => $operation->safety_reminder_version,
+                    'acknowledged_at' => now(),
+                ],
+            );
+
+            $user->syncOperationAvailability();
+
+            return response()->json([
+                'data' => new SignupResource($signup->load('safetyAcknowledgment')),
+                'message' => 'Signed up for operation.',
+            ], 201);
+        });
+    }
+
+    public function cancelSignup(Request $request, int $id): JsonResponse
+    {
+        $authenticatedUser = $request->user();
+
+        if (! $authenticatedUser instanceof User) {
+            return response()->json(['message' => 'Unauthenticated.'], 401);
+        }
+
+        return DB::transaction(function () use ($authenticatedUser, $id): JsonResponse {
+            $user = User::query()->lockForUpdate()->find($authenticatedUser->id);
+
+            if (! $user) {
+                return response()->json(['message' => 'Unauthenticated.'], 401);
+            }
+
+            if (! $user->isApprovedVolunteer()) {
+                return response()->json(['message' => 'You do not have access to this action.'], 403);
+            }
+
+            $operation = Operation::query()->lockForUpdate()->find($id);
+
+            if (! $operation) {
+                return response()->json(['message' => 'Not found.'], 404);
+            }
+
+            $signup = $operation->activeSignups()
+                ->where('user_id', $user->id)
+                ->first();
+
+            if (! $signup) {
+                return response()->json(['message' => 'Not found.'], 404);
+            }
+
+            if ($operation->status === Operation::STATUS_CANCELLED || ! $operation->starts_at->isFuture()) {
+                throw ValidationException::withMessages([
+                    'operation' => ['This sign-up can no longer be cancelled.'],
+                ]);
+            }
+
+            $signup->update(['status' => Signup::STATUS_CANCELLED]);
+            $user->syncOperationAvailability();
+
+            return response()->json([
+                'data' => [
+                    'operation_id' => $operation->id,
+                    'user_id' => $user->id,
+                    'status' => Signup::STATUS_CANCELLED,
+                ],
+                'message' => 'Sign-up cancelled.',
+            ], 200);
+        });
+    }
+
+    public function myTasks(Request $request): JsonResponse
+    {
+        $user = $request->user();
+
+        if (! $user instanceof User) {
+            return response()->json(['message' => 'Unauthenticated.'], 401);
+        }
+
+        $operations = Operation::query()
+            ->with('skills')
+            ->withCount(['activeSignups as signed_up_count'])
+            ->withExists([
+                'activeSignups as is_signed_up' => fn (Builder $signups) => $signups->where('user_id', $user->id),
+            ])
+            ->where('operations.status', Operation::STATUS_SCHEDULED)
+            ->where('operations.ends_at', '>', now())
+            ->whereHas(
+                'activeSignups',
+                fn (Builder $signups) => $signups->where('user_id', $user->id),
+            )
+            ->orderBy('operations.starts_at')
+            ->orderBy('operations.id')
+            ->get();
+
+        return response()->json([
+            'data' => OperationResource::collection($operations),
+            'message' => 'OK',
+        ], 200);
+    }
+
+    private function operationQuery(Request $request): Builder
+    {
+        $query = Operation::query()
+            ->with('skills')
+            ->withCount(['activeSignups as signed_up_count']);
+        $user = $request->user();
+
+        if ($user instanceof User && $user->isApprovedVolunteer()) {
+            $query->withExists([
+                'activeSignups as is_signed_up' => fn (Builder $signups) => $signups->where('user_id', $user->id),
+            ]);
+        }
+
+        return $query;
+    }
+
+    private function transitionStatus(
+        Request $request,
+        int $id,
+        string $status,
+        string $action,
+        string $message,
+    ): JsonResponse {
+        $user = $request->user();
+
+        if (! $user instanceof User) {
+            return response()->json(['message' => 'Unauthenticated.'], 401);
+        }
+
+        return DB::transaction(function () use ($request, $id, $status, $action, $message, $user): JsonResponse {
+            $operation = Operation::query()->lockForUpdate()->find($id);
+
+            if (! $operation) {
+                return response()->json(['message' => 'Not found.'], 404);
+            }
+
+            $volunteerIds = $operation->activeSignups()->pluck('user_id')->unique();
+
+            $operation->status = $status;
+            $operation->save();
+
+            User::query()
+                ->whereKey($volunteerIds)
+                ->get()
+                ->each(fn (User $volunteer) => $volunteer->syncOperationAvailability());
+
+            ActivityLog::record(
+                $user->id,
+                $action,
+                'operations',
+                ucfirst(str_replace('_', ' ', $action)).' for operation #'.$operation->id.'.',
+                $request->ip(),
+            );
+
+            return response()->json([
+                'data' => [
+                    'id' => $operation->id,
+                    'status' => $operation->status,
+                    'display_status' => $operation->displayStatus(),
+                ],
+                'message' => $message,
+            ], 200);
+        });
+    }
+
+    private function filterByDisplayStatus(Builder $query, string $status, DateTimeInterface $now): void
+    {
+        match ($status) {
+            'scheduled' => $query
+                ->where('operations.status', Operation::STATUS_SCHEDULED)
+                ->where('operations.starts_at', '>', $now),
+            'ongoing' => $query
+                ->where('operations.status', Operation::STATUS_SCHEDULED)
+                ->where('operations.starts_at', '<=', $now)
+                ->where('operations.ends_at', '>', $now),
+            'completed' => $query->where(function (Builder $operations) use ($now) {
+                $operations->where('operations.status', Operation::STATUS_COMPLETED)
+                    ->orWhere(function (Builder $scheduled) use ($now) {
+                        $scheduled->where('operations.status', '!=', Operation::STATUS_CANCELLED)
+                            ->where('operations.ends_at', '<=', $now);
+                    });
+            }),
+            'cancelled' => $query->where('operations.status', Operation::STATUS_CANCELLED),
+        };
+    }
+}

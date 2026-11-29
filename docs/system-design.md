@@ -82,13 +82,13 @@ E-Sagip supports and complements—but does not replace—the barangay's existin
 - **FR-06:** The system shall record every sign-in and administrative action in `activity_logs` including `user_id`, `action`, `module`, `details`, `ip_address`, and `created_at`.
 
 #### Operations & Sign-Up Management (Phase 3)
-- **FR-07:** The system shall allow authorized admins (`operation_management`) to create, edit, cancel, and mark post-disaster operations as completed, specifying title, description, location, schedule, required skills, and slot limit (≥ 1).
-- **FR-08:** The system shall allow approved volunteers to browse open operations, confirm a safety reminder (`safety_acknowledgments`), sign up within slot limits (using transactional locking to prevent overbooking), and cancel before start.
-- **FR-09:** The system shall derive `Ongoing` and `Full` operation states automatically, prevent duplicate sign-ups, and update volunteer `on_operation` availability.
+- **FR-07:** The system shall allow authorized admins (`operation_management`) to create, edit, cancel, and mark post-disaster operations as completed, specifying title, description, location, `starts_at`, `ends_at`, required skills, a web-configured `safety_reminder` with a version, and slot limit (≥ 1). Authorized admins may remove a volunteer's sign-up, freeing the slot.
+- **FR-08:** The system shall allow approved volunteers to browse scheduled and ongoing operations, acknowledge the current version of the web-configured safety reminder (`safety_acknowledgments`), sign up before `starts_at` within slot limits (using transactional locking to prevent overbooking), and cancel before start unless the operation is cancelled.
+- **FR-09:** The system shall derive `display_status` (`scheduled`, `ongoing`, `completed`, or `cancelled`), signed-up counts, remaining slots, and full state automatically using `starts_at`, `ends_at`, operation status, and active sign-ups; prevent duplicate sign-ups; and update volunteer `on_operation` availability.
 
 #### Attendance & Participation History (Phase 4)
 - **FR-10:** The system shall allow signed-up volunteers to check in and check out using an operation check-in code (recorded with server time, no GPS, no double check-in).
-- **FR-11:** The system shall allow authorized admins (`attendance_confirmation`) to view/regenerate operation check-in codes, confirm or reject attendance records, and add manual attendance entries.
+- **FR-11:** The system shall allow authorized admins (`attendance_confirmation`) to view/regenerate operation check-in codes, confirm or reject attendance records, and add manual attendance entries. A supervisor may release an operation early no more than two hours before its `ends_at`.
 - **FR-12:** The system shall compute verified volunteer hours from confirmed records only, mark unrecorded sign-ups as `absent` when an operation is completed, and restrict volunteers to viewing only their own participation history.
 
 #### Dashboard, Reports & Community Information (Phase 5)
@@ -230,13 +230,14 @@ flowchart TD
 - ~~Implement `GET /api/admins`, `POST /api/admins`, and `PUT /api/admins/{id}` (Superadmin-only, activity log with IP, token revocation on disable, self-lockout guard) + PHPUnit tests~~
 - [ ] Complete Phase 2 integration (Flutter + Next.js), QA role-access sign-off, and tag `v0.2.0`
 
-### Phase 3: Operations and Sign-Up
-- [ ] Update `docs/api.md` and Postman with Phase 3 endpoints
-- [ ] Add Phase 3 migrations (`operations`, `operation_skills`, `signups`, `safety_acknowledgments`) and constraints/indexes
-- [ ] Operations CRUD (create, edit, cancel, complete; derived `Ongoing` / `Full` states; slot limit guard)
-- [ ] Transactional slot-locked volunteer sign-up & cancel (approved volunteers only, safety reminder acknowledgment, no duplicates)
-- [ ] Automatic `on_operation` availability calculation and admin action logging
-- [ ] PHPUnit concurrency/slot-limit tests, frontend integration, and tag `v0.3.0`
+### Phase 3: Operations and Sign-Up *(Backend Complete — Awaiting Integration & QA Sign-Off)*
+- [x] ~~Update `docs/api.md` and Postman with Phase 3 endpoints~~
+- [x] ~~Add Phase 3 migrations (`operations`, `operation_skills`, `signups`, `safety_acknowledgments`) and constraints/indexes~~
+- [x] ~~Operations CRUD (create, edit, cancel, complete; derived `Ongoing` / `Full` states; slot limit guard)~~
+- [x] ~~Transactional slot-locked volunteer sign-up & cancel (approved volunteers only, safety reminder acknowledgment, no duplicates)~~
+- [x] ~~Admin sign-up roster and removal endpoints (contact details, pagination, availability and activity logging)~~
+- [x] ~~Automatic `on_operation` availability calculation and admin action logging~~
+- [ ] PHPUnit concurrency stress test, frontend integration, QA sign-off, and tag `v0.3.0`
 
 ### Phase 4: Attendance and Participation
 - [ ] Update `docs/api.md` and Postman with Phase 4 endpoints
