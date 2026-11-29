@@ -7,6 +7,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class ActivityLog extends Model
 {
+    public const UPDATED_AT = null;
+
     public $timestamps = false;
 
     /**
