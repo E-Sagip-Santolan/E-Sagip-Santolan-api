@@ -5,9 +5,9 @@ namespace App\Http\Controllers;
 use App\Http\Requests\LoginRequest;
 use App\Http\Requests\RegisterRequest;
 use App\Http\Resources\UserResource;
-use App\Models\ActivityLog;
 use App\Models\User;
 use App\Models\VolunteerProfile;
+use App\Services\ActivityLogger;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -92,13 +92,29 @@ class AuthController extends Controller
      */
     public function adminLogin(LoginRequest $request): JsonResponse
     {
-        $user = $this->attemptCredentials($request->validated());
+        $credentials = $request->validated();
+        $email = strtolower(trim($credentials['email']));
+        $user = $this->attemptCredentials($credentials);
 
         if (! $user) {
+            ActivityLogger::log(
+                null,
+                'admin_login_failed',
+                'auth',
+                "Failed admin sign-in attempt for {$email}.",
+            );
+
             return response()->json(['message' => 'Invalid email or password.'], 401);
         }
 
         if (! $user->isAdmin(includeSuperadmin: true) || ! $user->is_active) {
+            ActivityLogger::log(
+                $user,
+                'admin_login_failed',
+                'auth',
+                "Failed admin sign-in attempt for {$email}.",
+            );
+
             return response()->json(['message' => 'This account has no access to the admin portal.'], 403);
         }
 
@@ -135,12 +151,11 @@ class AuthController extends Controller
     ): JsonResponse {
         $token = $user->createToken($tokenName)->plainTextToken;
 
-        ActivityLog::record(
-            $user->id,
+        ActivityLogger::log(
+            $user,
             $action,
             'auth',
             $details,
-            $request->ip(),
         );
 
         return response()->json([

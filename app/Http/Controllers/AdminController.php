@@ -5,8 +5,8 @@ namespace App\Http\Controllers;
 use App\Http\Requests\StoreAdminRequest;
 use App\Http\Requests\UpdateAdminRequest;
 use App\Http\Resources\AdminResource;
-use App\Models\ActivityLog;
 use App\Models\User;
+use App\Services\ActivityLogger;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -66,12 +66,11 @@ class AdminController extends Controller
                 $this->syncPermissions($admin, $data['permissions']);
             }
 
-            ActivityLog::record(
-                $request->user()->id,
+            ActivityLogger::log(
+                $request->user(),
                 'admin_created',
                 'admins',
                 "Created {$admin->role} #{$admin->id} ({$admin->email}).",
-                $request->ip(),
             );
 
             return $admin;
@@ -148,12 +147,31 @@ class AdminController extends Controller
                 $this->syncPermissions($admin, $data['permissions']);
             }
 
-            ActivityLog::record(
-                $request->user()->id,
+            $changes = [];
+
+            if (array_key_exists('permissions', $data) && $admin->isAdmin()) {
+                $changes[] = 'permissions updated';
+            }
+
+            if (array_key_exists('is_active', $data)) {
+                $changes[] = (bool) $data['is_active'] ? 'reactivated' : 'deactivated';
+            }
+
+            if (array_key_exists('name', $data)) {
+                $changes[] = 'name updated';
+            }
+
+            if (array_key_exists('role', $data)) {
+                $changes[] = 'role updated';
+            }
+
+            $summary = $changes !== [] ? ' ('.implode(', ', $changes).')' : '';
+
+            ActivityLogger::log(
+                $request->user(),
                 'admin_updated',
                 'admins',
-                "Updated {$admin->role} #{$admin->id} ({$admin->email}).",
-                $request->ip(),
+                "Updated {$admin->role} #{$admin->id} ({$admin->email}){$summary}.",
             );
         });
 
