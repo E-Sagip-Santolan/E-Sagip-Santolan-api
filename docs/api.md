@@ -126,8 +126,9 @@ Every endpoint below can return `429`. Every protected endpoint can return `401`
 | POST | `/api/logout` | Any logged-in user | Revoke the current Sanctum token |
 | GET | `/api/me` | Any logged-in user | Get own profile |
 | PUT | `/api/me` | Any logged-in user | Update own profile |
-| GET | `/api/volunteers` | Admin with `volunteer_approvals`, or `superadmin` | List and filter volunteers (includes contact details) |
+| GET | `/api/volunteers` | Admin with `volunteer_approvals`, or `superadmin` | List and filter volunteers (includes contact details & `has_valid_id`) |
 | GET | `/api/volunteers/summary` | Admin with `volunteer_approvals`, or `superadmin` | Volunteer counts by status |
+| GET | `/api/volunteers/{id}/id-document` | Admin with `volunteer_approvals`, or `superadmin` | Stream volunteer's private valid ID image — logs `volunteer_id_viewed` with IP |
 | POST | `/api/volunteers/{id}/approve` | Admin with `volunteer_approvals`, or `superadmin` | Approve a pending volunteer — logs action with IP |
 | POST | `/api/volunteers/{id}/reject` | Admin with `volunteer_approvals`, or `superadmin` | Reject a pending volunteer (reason optional) — logs action with IP |
 | GET | `/api/admins` | `superadmin` only | List admin accounts |
@@ -187,34 +188,26 @@ Errors: `429`.
 
 ### POST /api/register
 
-Who: public (rate-limited). Creates a volunteer user (`role: "volunteer"`, `status: "pending"`, `is_active: true`), their `volunteer_profiles` record, `volunteer_skills` pivot rows, and a `consent_records` entry. Returns a Sanctum token so the app can display the pending screen.
+Who: public (rate-limited). Accepts `multipart/form-data`. Creates a volunteer user (`role: "volunteer"`, `status: "pending"`, `is_active: true`), their `volunteer_profiles` record (including the private `valid_id` image), `volunteer_skills` pivot rows, and a `consent_records` entry. Returns a Sanctum token so the app can display the pending screen.
 
-Request:
+Request (`multipart/form-data` fields):
 
-```json
-{
-  "name": "Juan Dela Cruz",
-  "email": "juan@example.com",
-  "password": "Password123",
-  "password_confirmation": "Password123",
-  "contact_number": "09171234567",
-  "address_area": "Zone 1, Sgt. de Leon St., Santolan",
-  "birthdate": "2000-05-14",
-  "is_resident": true,
-  "availability": "available",
-  "training": "Red Cross Basic First Aid (2025)",
-  "skills": [1, 4, 7],
-  "consent": true,
-  "policy_version": "1.0"
-}
-```
-
-Notes:
-- `birthdate` must be at least 18 years old.
-- `is_resident` must be `true`.
-- `consent` must be `true`.
-- `availability` is optional on register (defaults to `"available"`). Allowed values: `available`, `unavailable`, `on_operation`.
-- `training` and `policy_version` are optional (`policy_version` defaults to `"1.0"`).
+| Field | Type | Example | Notes |
+|---|---|---|---|
+| `name` | text | `Juan Dela Cruz` | Required |
+| `email` | text | `juan@example.com` | Required, unique |
+| `password` | text | `Password123` | Required, min 8 chars, letters + numbers |
+| `password_confirmation` | text | `Password123` | Required, must match `password` |
+| `contact_number` | text | `09171234567` | Required |
+| `address_area` | text | `Zone 1, Sgt. de Leon St., Santolan` | Required |
+| `birthdate` | text (`YYYY-MM-DD`) | `2000-05-14` | Required, must be 18 or older |
+| `is_resident` | text/bool | `true` | Required, must be `true` |
+| `availability` | text | `available` | Optional (`available`, `unavailable`, `on_operation`; default `available`) |
+| `training` | text | `Red Cross Basic First Aid (2025)` | Optional |
+| `skills[]` | array of integers | `skills[0]=1`, `skills[1]=4` | Optional, valid skill IDs |
+| `consent` | text/bool | `true` | Required, must be `true` |
+| `policy_version` | text | `1.0` | Optional (defaults to `"1.0"`) |
+| `valid_id` | file | *(JPG or PNG, max 5 MB)* | Required — stored privately in PostgreSQL for admin review only |
 
 Success (201):
 
@@ -486,6 +479,8 @@ Success (200):
       "approved_at": null,
       "availability": "available",
       "training": "Red Cross Basic First Aid (2025)",
+      "has_valid_id": true,
+      "id_document_uploaded_at": "2026-11-20T09:15:00+08:00",
       "skills": [
         { "id": 1, "name": "First Aid", "category": "Medical" }
       ],
@@ -526,6 +521,16 @@ Success (200):
 ```
 
 Errors: `401`, `403`, `429`.
+
+---
+
+### GET /api/volunteers/{id}/id-document
+
+Who: `admin` with `volunteer_approvals`, or `superadmin`. Streams the volunteer's private valid ID image (`image/jpeg` or `image/png`) with `Cache-Control: private, no-store` and writes an `activity_logs` entry (`action: "volunteer_id_viewed"`, `module: "volunteers"`) including the request IP address. Volunteers and unauthorized admins receive `403`.
+
+Success (200): Raw binary image (`Content-Type: image/jpeg` or `image/png`).
+
+Errors: `401`, `403`, `404` (volunteer not found or has no uploaded ID), `429`.
 
 ---
 

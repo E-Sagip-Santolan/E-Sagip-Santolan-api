@@ -22,6 +22,10 @@ Table volunteer_profiles {
   is_resident boolean [not null]
   availability varchar [not null, default: 'available', note: 'available, unavailable or on_operation']
   training text
+  id_document_data text [note: 'Base64-encoded valid ID image (JPG/PNG, max 5 MB), admin-only']
+  id_document_mime varchar(50)
+  id_document_size int
+  id_document_uploaded_at timestamp
   created_at timestamp
   updated_at timestamp
 }

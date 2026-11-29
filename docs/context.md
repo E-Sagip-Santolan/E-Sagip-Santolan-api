@@ -39,7 +39,7 @@ The mobile app is not affected by CORS, because CORS only applies to browsers.
 - Admin accounts are created only by authorized barangay personnel, never by self-registration.
 - Volunteers see only their own records and open operations. Volunteer contact details are visible only to admins.
 - The mobile app has no admin functions.
-- No GPS, no document uploads, and no automatic SMS or push notifications.
+- No GPS, and no automatic SMS or push notifications. Valid ID images (JPG/PNG, max 5 MB) uploaded at registration are stored privately in PostgreSQL and viewable only by authorized admins (`volunteer_approvals` / `superadmin`) with activity logging.
 - Data Privacy Act (RA 10173): collect only what is needed, store passwords hashed, and record important admin actions in the activity log.
 - Use dummy data only during development.
 

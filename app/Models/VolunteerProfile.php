@@ -30,6 +30,19 @@ class VolunteerProfile extends Model
         'is_resident',
         'availability',
         'training',
+        'id_document_data',
+        'id_document_mime',
+        'id_document_size',
+        'id_document_uploaded_at',
+    ];
+
+    /**
+     * Never serialize raw ID document payloads in JSON responses.
+     *
+     * @var array<int, string>
+     */
+    protected $hidden = [
+        'id_document_data',
     ];
 
     /**
@@ -40,6 +53,8 @@ class VolunteerProfile extends Model
         return [
             'birthdate' => 'date',
             'is_resident' => 'boolean',
+            'id_document_size' => 'integer',
+            'id_document_uploaded_at' => 'datetime',
         ];
     }
 
