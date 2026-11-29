@@ -6,6 +6,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasManyThrough;
 use LogicException;
 
 class Operation extends Model
@@ -62,6 +63,16 @@ class Operation extends Model
     public function activeSignups(): HasMany
     {
         return $this->signups()->where('status', Signup::STATUS_SIGNED_UP);
+    }
+
+    public function attendance(): HasManyThrough
+    {
+        return $this->hasManyThrough(Attendance::class, Signup::class, 'operation_id', 'signup_id');
+    }
+
+    public static function generateCheckinCode(): string
+    {
+        return str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT);
     }
 
     public function displayStatus(): string

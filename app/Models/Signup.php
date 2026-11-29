@@ -45,4 +45,9 @@ class Signup extends Model
     {
         return $this->hasOne(SafetyAcknowledgment::class);
     }
+
+    public function attendance(): HasOne
+    {
+        return $this->hasOne(Attendance::class);
+    }
 }

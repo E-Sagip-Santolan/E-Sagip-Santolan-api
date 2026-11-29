@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\AdminController;
+use App\Http\Controllers\AttendanceAdminController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\OperationController;
 use App\Http\Controllers\ProfileController;
@@ -43,6 +44,10 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
         Route::post('/operations/{id}/complete', [OperationController::class, 'complete']);
         Route::get('/operations/{id}/signups', [OperationController::class, 'signups']);
         Route::delete('/operations/{id}/signups/{userId}', [OperationController::class, 'removeSignup']);
+    });
+
+    Route::middleware('permission:attendance_confirmation')->group(function () {
+        Route::get('/admin/attendance', [AttendanceAdminController::class, 'index']);
     });
 
     Route::post('/operations/{id}/signup', [OperationController::class, 'signup'])

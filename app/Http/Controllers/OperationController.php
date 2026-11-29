@@ -46,6 +46,7 @@ class OperationController extends Controller
                 'safety_reminder' => trim($data['safety_reminder']),
                 'safety_reminder_version' => '1.0',
                 'status' => Operation::STATUS_SCHEDULED,
+                'checkin_code' => Operation::generateCheckinCode(),
                 'created_by' => $user->id,
             ]);
 
