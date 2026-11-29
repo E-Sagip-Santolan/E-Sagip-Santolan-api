@@ -3,14 +3,19 @@
 namespace App\Http\Controllers;
 
 use App\Http\Requests\ListOperationsRequest;
+use App\Http\Requests\SignUpForOperationRequest;
 use App\Http\Resources\OperationDetailResource;
 use App\Http\Resources\OperationResource;
+use App\Http\Resources\SignupResource;
 use App\Models\Operation;
+use App\Models\Signup;
 use App\Models\User;
 use DateTimeInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 class OperationController extends Controller
 {
@@ -83,6 +88,108 @@ class OperationController extends Controller
             'data' => new OperationDetailResource($operation),
             'message' => 'OK',
         ], 200);
+    }
+
+    public function signup(SignUpForOperationRequest $request, int $id): JsonResponse
+    {
+        $authenticatedUser = $request->user();
+
+        if (! $authenticatedUser instanceof User) {
+            return response()->json(['message' => 'Unauthenticated.'], 401);
+        }
+
+        $data = $request->validated();
+
+        return DB::transaction(function () use ($authenticatedUser, $data, $id): JsonResponse {
+            $user = User::query()->lockForUpdate()->find($authenticatedUser->id);
+
+            if (! $user) {
+                return response()->json(['message' => 'Unauthenticated.'], 401);
+            }
+
+            if (! $user->isApprovedVolunteer()) {
+                return response()->json(['message' => 'You do not have access to this action.'], 403);
+            }
+
+            $operation = Operation::query()->lockForUpdate()->find($id);
+
+            if (! $operation) {
+                return response()->json(['message' => 'Not found.'], 404);
+            }
+
+            if ($operation->status !== Operation::STATUS_SCHEDULED || ! $operation->starts_at->isFuture()) {
+                throw ValidationException::withMessages([
+                    'operation' => ['Only scheduled operations that have not started can be joined.'],
+                ]);
+            }
+
+            $existingSignup = $operation->signups()->where('user_id', $user->id)->first();
+
+            if ($existingSignup && $existingSignup->status === Signup::STATUS_SIGNED_UP) {
+                throw ValidationException::withMessages([
+                    'operation' => ['You have already signed up for this operation.'],
+                ]);
+            }
+
+            $manilaStart = $operation->starts_at->copy()->setTimezone('Asia/Manila');
+            $dayStart = $manilaStart->copy()->startOfDay()->setTimezone(config('app.timezone'));
+            $dayEnd = $manilaStart->copy()->addDay()->startOfDay()->setTimezone(config('app.timezone'));
+            $hasSameDaySignup = $user->signups()
+                ->where('status', Signup::STATUS_SIGNED_UP)
+                ->whereHas('operation', function (Builder $operations) use ($dayStart, $dayEnd) {
+                    $operations->where('operations.status', '!=', Operation::STATUS_CANCELLED)
+                        ->where('operations.starts_at', '>=', $dayStart->toDateTimeString())
+                        ->where('operations.starts_at', '<', $dayEnd->toDateTimeString());
+                })
+                ->exists();
+
+            if ($hasSameDaySignup) {
+                throw ValidationException::withMessages([
+                    'operation' => ['You already have an active sign-up for another operation on this day.'],
+                ]);
+            }
+
+            if ($operation->activeSignups()->count() >= $operation->volunteer_slots) {
+                throw ValidationException::withMessages([
+                    'operation' => ['This operation is full.'],
+                ]);
+            }
+
+            if ($data['reminder_version'] !== $operation->safety_reminder_version) {
+                throw ValidationException::withMessages([
+                    'reminder_version' => ['The safety reminder has changed. Review it before signing up.'],
+                ]);
+            }
+
+            if ($existingSignup) {
+                $existingSignup->update([
+                    'status' => Signup::STATUS_SIGNED_UP,
+                    'created_at' => now(),
+                ]);
+                $signup = $existingSignup;
+            } else {
+                $signup = $operation->signups()->create([
+                    'user_id' => $user->id,
+                    'status' => Signup::STATUS_SIGNED_UP,
+                    'created_at' => now(),
+                ]);
+            }
+
+            $signup->safetyAcknowledgment()->updateOrCreate(
+                ['signup_id' => $signup->id],
+                [
+                    'reminder_version' => $operation->safety_reminder_version,
+                    'acknowledged_at' => now(),
+                ],
+            );
+
+            $user->syncOperationAvailability();
+
+            return response()->json([
+                'data' => new SignupResource($signup->load('safetyAcknowledgment')),
+                'message' => 'Signed up for operation.',
+            ], 201);
+        });
     }
 
     private function operationQuery(Request $request): Builder

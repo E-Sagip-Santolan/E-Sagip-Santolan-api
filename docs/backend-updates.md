@@ -12,6 +12,24 @@ Living changelog tracking every backend update across Phases 1–8 for `esagip-a
 
 ## Phase 3 — Operations and Sign-Up
 
+### Update 3.4: Volunteer Operation Sign-Up
+*November 29, 2026*
+
+**Brief description:**
+Implemented volunteer operation sign-up with capacity checks, safety acknowledgment, and the same-day operation limit.
+
+**What changed:**
+- Added `SignUpForOperationRequest` and `SignupResource` for request validation and the documented signup response.
+- Added `POST /api/operations/{id}/signup` behind Sanctum, API rate limiting, and the approved-volunteer middleware.
+- Saved the sign-up and safety acknowledgment transactionally, locking the volunteer and operation to prevent concurrent requests from bypassing the same-day limit or capacity check.
+- Enforced one active sign-up per Asia/Manila calendar date; cancelled sign-ups and sign-ups on cancelled operations do not block another operation that day.
+- Added `OperationSignupTest` coverage for permissions, validation, capacity, safety acknowledgment, and same-day blocking/release behavior.
+
+**Verification & Documentation Notes:**
+- PHPUnit: **81 / 81 tests passing (462 assertions)**, including all 8 operation sign-up feature tests.
+- Laravel Pint: all changed PHP files pass formatting checks.
+- **Next step:** Implement and test the remaining Phase 3 operation and sign-up endpoints.
+
 ### Update 3.3: Operation Browse and Detail Endpoints
 *November 29, 2026*
 

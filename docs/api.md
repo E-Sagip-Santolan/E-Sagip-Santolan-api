@@ -1023,7 +1023,9 @@ Errors:
 
 #### POST /api/operations/{id}/signup
 
-Who: approved active volunteers only. An operation must be scheduled and `starts_at` must be in the future. Sign-up and safety acknowledgment are saved together in a transaction that locks the operation row to prevent overbooking. Duplicate sign-ups, full operations, and stale reminder versions are rejected. Volunteers do not need to hold one of the operation's required skills to sign up.
+Who: approved active volunteers only. An operation must be scheduled and `starts_at` must be in the future. Sign-up and safety acknowledgment are saved together in a transaction that locks the operation row to prevent overbooking and the volunteer row to serialize their sign-up requests. Duplicate sign-ups, full operations, and stale reminder versions are rejected. Volunteers do not need to hold one of the operation's required skills to sign up.
+
+A volunteer may have only one active sign-up per Asia/Manila calendar date, based on each operation's `starts_at`. Active sign-ups on scheduled, ongoing, or completed operations count. A cancelled sign-up, admin-removed sign-up, or sign-up on a cancelled operation does not count and frees the volunteer's allowance for that day.
 
 Request:
 
@@ -1056,7 +1058,7 @@ Errors:
 | 401 | Missing, wrong, or expired token. |
 | 403 | Caller is an admin/superadmin, disabled, or volunteer is not approved. |
 | 404 | Operation not found. |
-| 422 | Safety acknowledgment is not true, reminder version is stale, operation is not scheduled or has started, operation is full, or volunteer already has an active sign-up. |
+| 422 | Safety acknowledgment is not true, reminder version is stale, operation is not scheduled or has started, operation is full, volunteer already has a sign-up for this operation, or volunteer already has an active sign-up for another non-cancelled operation on the same Asia/Manila calendar date. |
 | 429 | Too many requests. |
 
 #### POST /api/operations/{id}/cancel-signup
