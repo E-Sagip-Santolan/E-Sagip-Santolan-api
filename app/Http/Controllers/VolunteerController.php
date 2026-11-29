@@ -208,12 +208,11 @@ class VolunteerController extends Controller
             return response()->json(['message' => 'Not found.'], 404);
         }
 
-        ActivityLog::record(
-            $request->user()->id,
+        ActivityLogger::log(
+            $request->user(),
             'volunteer_id_viewed',
             'volunteers',
             "Viewed valid ID for volunteer #{$volunteer->id} ({$volunteer->email}).",
-            $request->ip(),
         );
 
         return response($binary, 200, [
