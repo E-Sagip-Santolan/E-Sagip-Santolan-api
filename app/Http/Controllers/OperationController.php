@@ -158,6 +158,28 @@ class OperationController extends Controller
         });
     }
 
+    public function cancel(Request $request, int $id): JsonResponse
+    {
+        return $this->transitionStatus(
+            $request,
+            $id,
+            Operation::STATUS_CANCELLED,
+            'operation_cancelled',
+            'Operation cancelled.',
+        );
+    }
+
+    public function complete(Request $request, int $id): JsonResponse
+    {
+        return $this->transitionStatus(
+            $request,
+            $id,
+            Operation::STATUS_COMPLETED,
+            'operation_completed',
+            'Operation completed.',
+        );
+    }
+
     public function index(ListOperationsRequest $request): JsonResponse
     {
         $filters = $request->validated();
@@ -428,6 +450,55 @@ class OperationController extends Controller
         }
 
         return $query;
+    }
+
+    private function transitionStatus(
+        Request $request,
+        int $id,
+        string $status,
+        string $action,
+        string $message,
+    ): JsonResponse {
+        $user = $request->user();
+
+        if (! $user instanceof User) {
+            return response()->json(['message' => 'Unauthenticated.'], 401);
+        }
+
+        return DB::transaction(function () use ($request, $id, $status, $action, $message, $user): JsonResponse {
+            $operation = Operation::query()->lockForUpdate()->find($id);
+
+            if (! $operation) {
+                return response()->json(['message' => 'Not found.'], 404);
+            }
+
+            $volunteerIds = $operation->activeSignups()->pluck('user_id')->unique();
+
+            $operation->status = $status;
+            $operation->save();
+
+            User::query()
+                ->whereKey($volunteerIds)
+                ->get()
+                ->each(fn (User $volunteer) => $volunteer->syncOperationAvailability());
+
+            ActivityLog::record(
+                $user->id,
+                $action,
+                'operations',
+                ucfirst(str_replace('_', ' ', $action)).' for operation #'.$operation->id.'.',
+                $request->ip(),
+            );
+
+            return response()->json([
+                'data' => [
+                    'id' => $operation->id,
+                    'status' => $operation->status,
+                    'display_status' => $operation->displayStatus(),
+                ],
+                'message' => $message,
+            ], 200);
+        });
     }
 
     private function filterByDisplayStatus(Builder $query, string $status, DateTimeInterface $now): void

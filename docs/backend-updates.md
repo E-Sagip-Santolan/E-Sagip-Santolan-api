@@ -12,6 +12,24 @@ Living changelog tracking every backend update across Phases 1–8 for `esagip-a
 
 ## Phase 3 — Operations and Sign-Up
 
+### Update 3.7: Cancel and Complete Operations
+*November 29, 2026*
+
+**Brief description:**
+Added the admin endpoints for cancelling and completing operations.
+
+**What changed:**
+- Added `POST /api/operations/{id}/cancel` and `POST /api/operations/{id}/complete` behind Sanctum, API rate limiting, and `operation_management` permission middleware.
+- Added locked, transactional status transitions that allow either action regardless of the operation's current state or start/end time.
+- Preserved active sign-ups while synchronizing the affected volunteers' operation availability.
+- Recorded `operation_cancelled` and `operation_completed` activity entries with request IP addresses.
+- Added `OperationStatusTest` coverage for permissions, status changes, availability, sign-up preservation, and activity logs.
+
+**Verification & Documentation Notes:**
+- PHPUnit: `php artisan test` — **100 / 100 tests passing (587 assertions)**, including all 5 new operation status tests.
+- Laravel Pint: all changed PHP files pass formatting checks.
+- **Next step:** Implement the remaining Phase 3 operation management endpoints.
+
 ### Update 3.6: Create and Update Operations
 *November 29, 2026*
 
