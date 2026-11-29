@@ -12,6 +12,25 @@ Living changelog tracking every backend update across Phases 1–8 for `esagip-a
 
 ## Phase 3 — Operations and Sign-Up
 
+### Update 3.3: Operation Browse and Detail Endpoints
+*November 29, 2026*
+
+**Brief description:**
+Implemented authorized operation listing, filtering, and detail retrieval for the volunteer app and admin portal.
+
+**What changed:**
+- Added `ListOperationsRequest`, `OperationResource`, and `OperationDetailResource` to validate list filters and serialize the API contract.
+- Added `OperationController` and registered `GET /api/operations` and `GET /api/operations/{id}` behind Sanctum, API rate limiting, and `operations.view`.
+- Added derived-status SQL filtering, volunteer visibility restrictions, required-skill search, pagination metadata, sign-up counts, and detail safety-reminder fields.
+- Added `OperationViewTest` coverage for permissions, filters, pagination, derived values, detail responses, and errors.
+
+**Verification & Documentation Notes:**
+- PHPUnit: **73 / 73 tests passing (418 assertions)**.
+- Laravel Pint: changed endpoint PHP files pass formatting checks.
+- **Next step:** Implement operation creation, editing, cancellation, and completion.
+
+---
+
 ### Update 3.2: Phase 3 Database and Model Foundations
 *November 29, 2026*
 

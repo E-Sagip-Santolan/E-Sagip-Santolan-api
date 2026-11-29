@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\AdminController;
 use App\Http\Controllers\AuthController;
+use App\Http\Controllers\OperationController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\SkillController;
 use App\Http\Controllers\VolunteerController;
@@ -29,6 +30,11 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
     Route::post('/logout', [AuthController::class, 'logout']);
     Route::get('/me', [ProfileController::class, 'show']);
     Route::put('/me', [ProfileController::class, 'update']);
+
+    Route::middleware('operations.view')->group(function () {
+        Route::get('/operations', [OperationController::class, 'index']);
+        Route::get('/operations/{id}', [OperationController::class, 'show']);
+    });
 
     Route::middleware('permission:volunteer_approvals')->group(function () {
         Route::get('/volunteers', [VolunteerController::class, 'index']);

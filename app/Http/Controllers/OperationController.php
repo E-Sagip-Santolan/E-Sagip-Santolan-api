@@ -1,0 +1,124 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Http\Requests\ListOperationsRequest;
+use App\Http\Resources\OperationDetailResource;
+use App\Http\Resources\OperationResource;
+use App\Models\Operation;
+use App\Models\User;
+use DateTimeInterface;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+
+class OperationController extends Controller
+{
+    public function index(ListOperationsRequest $request): JsonResponse
+    {
+        $filters = $request->validated();
+        $user = $request->user();
+        $now = now();
+        $query = $this->operationQuery($request);
+
+        if ($user instanceof User && $user->isApprovedVolunteer()) {
+            $query->where('operations.status', Operation::STATUS_SCHEDULED)
+                ->where('operations.ends_at', '>', $now);
+        }
+
+        if (isset($filters['status'])) {
+            $this->filterByDisplayStatus($query, $filters['status'], $now);
+        }
+
+        if (isset($filters['skill'])) {
+            $query->whereHas('skills', fn (Builder $skills) => $skills->where('skills.id', $filters['skill']));
+        }
+
+        if (isset($filters['search'])) {
+            $term = '%'.strtolower(trim($filters['search'])).'%';
+            $query->where(function (Builder $operations) use ($term) {
+                $operations->whereRaw('LOWER(operations.title) LIKE ?', [$term])
+                    ->orWhereRaw('LOWER(operations.description) LIKE ?', [$term])
+                    ->orWhereRaw('LOWER(operations.location) LIKE ?', [$term])
+                    ->orWhereHas(
+                        'skills',
+                        fn (Builder $skills) => $skills->whereRaw('LOWER(skills.name) LIKE ?', [$term]),
+                    );
+            });
+        }
+
+        $perPage = (int) ($filters['per_page'] ?? 15);
+        $page = (int) ($filters['page'] ?? 1);
+        $operations = $query
+            ->orderBy('operations.starts_at')
+            ->orderBy('operations.id')
+            ->paginate($perPage, ['operations.*'], 'page', $page);
+
+        return response()->json([
+            'data' => OperationResource::collection($operations->items()),
+            'message' => 'OK',
+            'meta' => [
+                'page' => $operations->currentPage(),
+                'per_page' => $operations->perPage(),
+                'total' => $operations->total(),
+                'last_page' => $operations->lastPage(),
+            ],
+        ], 200);
+    }
+
+    public function show(Request $request, int $id): JsonResponse
+    {
+        $operation = $this->operationQuery($request)->find($id);
+
+        if (! $operation) {
+            return response()->json(['message' => 'Not found.'], 404);
+        }
+
+        $user = $request->user();
+        if ($user instanceof User && $user->isApprovedVolunteer() && ! $operation->isVisibleToVolunteers()) {
+            return response()->json(['message' => 'Not found.'], 404);
+        }
+
+        return response()->json([
+            'data' => new OperationDetailResource($operation),
+            'message' => 'OK',
+        ], 200);
+    }
+
+    private function operationQuery(Request $request): Builder
+    {
+        $query = Operation::query()
+            ->with('skills')
+            ->withCount(['activeSignups as signed_up_count']);
+        $user = $request->user();
+
+        if ($user instanceof User && $user->isApprovedVolunteer()) {
+            $query->withExists([
+                'activeSignups as is_signed_up' => fn (Builder $signups) => $signups->where('user_id', $user->id),
+            ]);
+        }
+
+        return $query;
+    }
+
+    private function filterByDisplayStatus(Builder $query, string $status, DateTimeInterface $now): void
+    {
+        match ($status) {
+            'scheduled' => $query
+                ->where('operations.status', Operation::STATUS_SCHEDULED)
+                ->where('operations.starts_at', '>', $now),
+            'ongoing' => $query
+                ->where('operations.status', Operation::STATUS_SCHEDULED)
+                ->where('operations.starts_at', '<=', $now)
+                ->where('operations.ends_at', '>', $now),
+            'completed' => $query->where(function (Builder $operations) use ($now) {
+                $operations->where('operations.status', Operation::STATUS_COMPLETED)
+                    ->orWhere(function (Builder $scheduled) use ($now) {
+                        $scheduled->where('operations.status', '!=', Operation::STATUS_CANCELLED)
+                            ->where('operations.ends_at', '<=', $now);
+                    });
+            }),
+            'cancelled' => $query->where('operations.status', Operation::STATUS_CANCELLED),
+        };
+    }
+}
