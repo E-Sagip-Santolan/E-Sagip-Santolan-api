@@ -12,6 +12,25 @@ Living changelog tracking every backend update across Phases 1–8 for `esagip-a
 
 ## Phase 3 — Operations and Sign-Up
 
+### Update 3.6: Create and Update Operations
+*November 29, 2026*
+
+**Brief description:**
+Implemented authorized operation creation and partial updates with validation, transactional guards, skill synchronization, and activity logging.
+
+**What changed:**
+- Added `StoreOperationRequest` and `UpdateOperationRequest` for operation input validation.
+- Added `POST /api/operations` and `PUT /api/operations/{id}` behind Sanctum, API rate limiting, and `operation_management` permission middleware.
+- Normalized operation times to UTC, synchronized supplied skills, and returned the operation detail resource.
+- Added locked updates with effective start/end validation, active-sign-up slot protection, cancelled-only revival, and safety-reminder version increments when trimmed text changes.
+- Recorded `operation_created` and `operation_updated` activity entries with request IP addresses.
+- Added `OperationWriteTest` coverage for permissions, successful writes, validation, status transitions, skills, reminders, and activity logs.
+
+**Verification & Documentation Notes:**
+- PHPUnit: **95 / 95 tests passing (557 assertions)**, including all 7 operation write feature tests.
+- Laravel Pint: all changed PHP files pass formatting checks.
+- **Next step:** Implement operation cancellation and completion.
+
 ### Update 3.5: Sign-Up Cancellation and My Tasks
 *November 29, 2026*
 

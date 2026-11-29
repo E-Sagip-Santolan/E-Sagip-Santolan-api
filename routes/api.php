@@ -36,6 +36,11 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
         Route::get('/operations/{id}', [OperationController::class, 'show']);
     });
 
+    Route::middleware('permission:operation_management')->group(function () {
+        Route::post('/operations', [OperationController::class, 'store']);
+        Route::put('/operations/{id}', [OperationController::class, 'update']);
+    });
+
     Route::post('/operations/{id}/signup', [OperationController::class, 'signup'])
         ->middleware('approved_volunteer');
 

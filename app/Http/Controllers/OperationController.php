@@ -2,14 +2,18 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Requests\StoreOperationRequest;
+use App\Http\Requests\UpdateOperationRequest;
 use App\Http\Requests\ListOperationsRequest;
 use App\Http\Requests\SignUpForOperationRequest;
 use App\Http\Resources\OperationDetailResource;
 use App\Http\Resources\OperationResource;
 use App\Http\Resources\SignupResource;
+use App\Models\ActivityLog;
 use App\Models\Operation;
 use App\Models\Signup;
 use App\Models\User;
+use Carbon\Carbon;
 use DateTimeInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
@@ -19,6 +23,141 @@ use Illuminate\Validation\ValidationException;
 
 class OperationController extends Controller
 {
+    public function store(StoreOperationRequest $request): JsonResponse
+    {
+        $data = $request->validated();
+        $user = $request->user();
+
+        if (! $user instanceof User) {
+            return response()->json(['message' => 'Unauthenticated.'], 401);
+        }
+
+        $operation = DB::transaction(function () use ($data, $request, $user): Operation {
+            $operation = Operation::create([
+                'title' => $data['title'],
+                'description' => $data['description'] ?? null,
+                'location' => $data['location'],
+                'starts_at' => Carbon::parse($data['starts_at'])->utc(),
+                'ends_at' => Carbon::parse($data['ends_at'])->utc(),
+                'volunteer_slots' => $data['volunteer_slots'],
+                'safety_reminder' => trim($data['safety_reminder']),
+                'safety_reminder_version' => '1.0',
+                'status' => Operation::STATUS_SCHEDULED,
+                'created_by' => $user->id,
+            ]);
+
+            if (array_key_exists('skills', $data)) {
+                $operation->skills()->sync($data['skills']);
+            }
+
+            ActivityLog::record(
+                $user->id,
+                'operation_created',
+                'operations',
+                "Created operation #{$operation->id}.",
+                $request->ip(),
+            );
+
+            return $operation;
+        });
+
+        $operation->load('skills')->loadCount(['activeSignups as signed_up_count']);
+
+        return response()->json([
+            'data' => new OperationDetailResource($operation),
+            'message' => 'Operation created.',
+        ], 201);
+    }
+
+    public function update(UpdateOperationRequest $request, int $id): JsonResponse
+    {
+        $data = $request->validated();
+        $user = $request->user();
+
+        if (! $user instanceof User) {
+            return response()->json(['message' => 'Unauthenticated.'], 401);
+        }
+
+        return DB::transaction(function () use ($data, $id, $request, $user): JsonResponse {
+            $updatedFields = array_keys($data);
+            $operation = Operation::query()->lockForUpdate()->find($id);
+
+            if (! $operation) {
+                return response()->json(['message' => 'Not found.'], 404);
+            }
+
+            $effectiveStartsAt = array_key_exists('starts_at', $data)
+                ? Carbon::parse($data['starts_at'])->utc()
+                : $operation->starts_at->copy();
+            $effectiveEndsAt = array_key_exists('ends_at', $data)
+                ? Carbon::parse($data['ends_at'])->utc()
+                : $operation->ends_at->copy();
+
+            if (! $effectiveEndsAt->greaterThan($effectiveStartsAt)) {
+                throw ValidationException::withMessages([
+                    'ends_at' => ['The end time must be after the start time.'],
+                ]);
+            }
+
+            if (isset($data['volunteer_slots'])
+                && (int) $data['volunteer_slots'] < $operation->activeSignups()->count()) {
+                throw ValidationException::withMessages([
+                    'volunteer_slots' => ['The slot limit cannot be lower than the current sign-up count.'],
+                ]);
+            }
+
+            if (isset($data['status']) && $operation->status !== Operation::STATUS_CANCELLED) {
+                throw ValidationException::withMessages([
+                    'status' => ['Only cancelled operations can be returned to scheduled status.'],
+                ]);
+            }
+
+            if (array_key_exists('starts_at', $data)) {
+                $data['starts_at'] = $effectiveStartsAt;
+            }
+
+            if (array_key_exists('ends_at', $data)) {
+                $data['ends_at'] = $effectiveEndsAt;
+            }
+
+            if (array_key_exists('safety_reminder', $data)) {
+                $newReminder = trim($data['safety_reminder']);
+
+                if ($newReminder !== trim($operation->safety_reminder)) {
+                    $operation->bumpSafetyReminderVersion();
+                    $data['safety_reminder'] = $newReminder;
+                } else {
+                    unset($data['safety_reminder']);
+                }
+            }
+
+            $skills = $data['skills'] ?? null;
+            unset($data['skills']);
+
+            $operation->fill($data);
+            $operation->save();
+
+            if ($skills !== null) {
+                $operation->skills()->sync($skills);
+            }
+
+            ActivityLog::record(
+                $user->id,
+                'operation_updated',
+                'operations',
+                'Updated operation #'.$operation->id.' fields: '.implode(', ', $updatedFields).'.',
+                $request->ip(),
+            );
+
+            $operation->load('skills')->loadCount(['activeSignups as signed_up_count']);
+
+            return response()->json([
+                'data' => new OperationDetailResource($operation),
+                'message' => 'Operation updated.',
+            ], 200);
+        });
+    }
+
     public function index(ListOperationsRequest $request): JsonResponse
     {
         $filters = $request->validated();
