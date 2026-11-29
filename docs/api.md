@@ -1115,7 +1115,7 @@ Errors:
 
 #### GET /api/my-tasks
 
-Who: approved active volunteers only. Returns the caller's own active (`scheduled` or `ongoing`) operations with an active sign-up, using the Operation object shape. Cancelled and completed operations are omitted.
+Who: approved active volunteers only. Returns the caller's own active (`scheduled` or `ongoing`) operations with an active sign-up, using the Operation object shape. Cancelled operations are omitted. A completed operation remains visible while the caller has an active sign-up and a pending attendance record with `checkin_at` set and `checkout_at` null, so the volunteer can check out.
 
 Request: no body.
 
@@ -1382,7 +1382,7 @@ Errors:
 
 ### POST /api/operations/{id}/attendance/manual
 
-Who: active admins with `attendance_confirmation`, or `superadmin`. The volunteer must have an active sign-up for the operation. Creates or updates that sign-up's attendance record with `source: "manual"`, `status: "confirmed"`, `confirmed_by` set to the admin ID, and `confirmed_at` set to the current server time. Logs `attendance_manual` in module `Attendance`.
+Who: active admins with `attendance_confirmation`, or `superadmin`. The volunteer must have an active sign-up for the operation, and the operation must not be cancelled. Creates or updates that sign-up's attendance record with `source: "manual"`, `status: "confirmed"`, `confirmed_by` set to the admin ID, and `confirmed_at` set to the current server time. Logs `attendance_manual` in module `Attendance`.
 
 Request:
 
@@ -1426,7 +1426,7 @@ Errors:
 | 401 | Missing, wrong, or expired token. |
 | 403 | Caller is a volunteer, disabled, or lacks `attendance_confirmation`. |
 | 404 | Operation not found. |
-| 409 | Volunteer has no active sign-up for this operation. |
+| 409 | Volunteer has no active sign-up for this operation, or manual attendance cannot be recorded for a cancelled operation. |
 | 422 | Missing or invalid fields, or `checkout_at` is not after `checkin_at`. |
 | 429 | Too many requests. |
 

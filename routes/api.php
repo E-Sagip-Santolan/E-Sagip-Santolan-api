@@ -48,6 +48,9 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
 
     Route::middleware('permission:attendance_confirmation')->group(function () {
         Route::get('/admin/attendance', [AttendanceAdminController::class, 'index']);
+        Route::post('/attendance/{id}/confirm', [AttendanceAdminController::class, 'confirm']);
+        Route::post('/attendance/{id}/reject', [AttendanceAdminController::class, 'reject']);
+        Route::post('/operations/{id}/attendance/manual', [AttendanceAdminController::class, 'manual']);
     });
 
     Route::post('/operations/{id}/signup', [OperationController::class, 'signup'])
