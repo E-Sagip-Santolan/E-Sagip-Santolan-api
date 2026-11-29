@@ -230,13 +230,14 @@ flowchart TD
 - ~~Implement `GET /api/admins`, `POST /api/admins`, and `PUT /api/admins/{id}` (Superadmin-only, activity log with IP, token revocation on disable, self-lockout guard) + PHPUnit tests~~
 - [ ] Complete Phase 2 integration (Flutter + Next.js), QA role-access sign-off, and tag `v0.2.0`
 
-### Phase 3: Operations and Sign-Up
+### Phase 3: Operations and Sign-Up *(Backend Complete — Awaiting Integration & QA Sign-Off)*
 - [x] ~~Update `docs/api.md` and Postman with Phase 3 endpoints~~
 - [x] ~~Add Phase 3 migrations (`operations`, `operation_skills`, `signups`, `safety_acknowledgments`) and constraints/indexes~~
 - [x] ~~Operations CRUD (create, edit, cancel, complete; derived `Ongoing` / `Full` states; slot limit guard)~~
 - [x] ~~Transactional slot-locked volunteer sign-up & cancel (approved volunteers only, safety reminder acknowledgment, no duplicates)~~
-- [ ] Automatic `on_operation` availability calculation and admin action logging
-- [ ] PHPUnit concurrency/slot-limit tests, frontend integration, and tag `v0.3.0`
+- [x] ~~Admin sign-up roster and removal endpoints (contact details, pagination, availability and activity logging)~~
+- [x] ~~Automatic `on_operation` availability calculation and admin action logging~~
+- [ ] PHPUnit concurrency stress test, frontend integration, QA sign-off, and tag `v0.3.0`
 
 ### Phase 4: Attendance and Participation
 - [ ] Update `docs/api.md` and Postman with Phase 4 endpoints

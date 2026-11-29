@@ -5,9 +5,11 @@ namespace App\Http\Controllers;
 use App\Http\Requests\StoreOperationRequest;
 use App\Http\Requests\UpdateOperationRequest;
 use App\Http\Requests\ListOperationsRequest;
+use App\Http\Requests\ListOperationSignupsRequest;
 use App\Http\Requests\SignUpForOperationRequest;
 use App\Http\Resources\OperationDetailResource;
 use App\Http\Resources\OperationResource;
+use App\Http\Resources\OperationSignupListResource;
 use App\Http\Resources\SignupResource;
 use App\Models\ActivityLog;
 use App\Models\Operation;
@@ -178,6 +180,87 @@ class OperationController extends Controller
             'operation_completed',
             'Operation completed.',
         );
+    }
+
+    public function signups(ListOperationSignupsRequest $request, int $id): JsonResponse
+    {
+        $filters = $request->validated();
+        $operation = Operation::query()->find($id);
+
+        if (! $operation) {
+            return response()->json(['message' => 'Not found.'], 404);
+        }
+
+        $page = (int) ($filters['page'] ?? 1);
+        $perPage = (int) ($filters['per_page'] ?? 15);
+        $signups = $operation->activeSignups()
+            ->with(['user.volunteerProfile', 'safetyAcknowledgment'])
+            ->orderBy('created_at')
+            ->orderBy('id')
+            ->paginate($perPage, ['*'], 'page', $page);
+
+        return response()->json([
+            'data' => OperationSignupListResource::collection($signups->items()),
+            'message' => 'OK',
+            'meta' => [
+                'page' => $signups->currentPage(),
+                'per_page' => $signups->perPage(),
+                'total' => $signups->total(),
+                'last_page' => $signups->lastPage(),
+            ],
+        ], 200);
+    }
+
+    public function removeSignup(Request $request, int $id, int $userId): JsonResponse
+    {
+        $admin = $request->user();
+
+        if (! $admin instanceof User) {
+            return response()->json(['message' => 'Unauthenticated.'], 401);
+        }
+
+        return DB::transaction(function () use ($request, $id, $userId, $admin): JsonResponse {
+            $volunteer = User::query()->lockForUpdate()->find($userId);
+            $operation = Operation::query()->lockForUpdate()->find($id);
+
+            if (! $operation || ! $volunteer) {
+                return response()->json(['message' => 'Not found.'], 404);
+            }
+
+            $signup = $operation->activeSignups()
+                ->where('user_id', $volunteer->id)
+                ->first();
+
+            if (! $signup) {
+                return response()->json(['message' => 'Not found.'], 404);
+            }
+
+            if (! $operation->starts_at->isFuture()) {
+                throw ValidationException::withMessages([
+                    'operation' => ['This operation has already started.'],
+                ]);
+            }
+
+            $signup->update(['status' => Signup::STATUS_CANCELLED]);
+            $volunteer->syncOperationAvailability();
+
+            ActivityLog::record(
+                $admin->id,
+                'signup_removed',
+                'operations',
+                "Removed volunteer #{$volunteer->id} from operation #{$operation->id}.",
+                $request->ip(),
+            );
+
+            return response()->json([
+                'data' => [
+                    'operation_id' => $operation->id,
+                    'user_id' => $volunteer->id,
+                    'status' => Signup::STATUS_CANCELLED,
+                ],
+                'message' => 'Volunteer removed from operation.',
+            ], 200);
+        });
     }
 
     public function index(ListOperationsRequest $request): JsonResponse

@@ -41,6 +41,8 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
         Route::put('/operations/{id}', [OperationController::class, 'update']);
         Route::post('/operations/{id}/cancel', [OperationController::class, 'cancel']);
         Route::post('/operations/{id}/complete', [OperationController::class, 'complete']);
+        Route::get('/operations/{id}/signups', [OperationController::class, 'signups']);
+        Route::delete('/operations/{id}/signups/{userId}', [OperationController::class, 'removeSignup']);
     });
 
     Route::post('/operations/{id}/signup', [OperationController::class, 'signup'])

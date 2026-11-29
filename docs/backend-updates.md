@@ -12,6 +12,24 @@ Living changelog tracking every backend update across Phases 1–8 for `esagip-a
 
 ## Phase 3 — Operations and Sign-Up
 
+### Update 3.8: Admin Sign-Up Roster and Removal
+*November 29, 2026*
+
+**Brief description:**
+Added protected admin endpoints for listing operation sign-ups and removing a volunteer before an operation starts.
+
+**What changed:**
+- Added `OperationSignupListResource` and `ListOperationSignupsRequest` for the admin roster response and pagination validation.
+- Added `GET /api/operations/{id}/signups` and `DELETE /api/operations/{id}/signups/{userId}` behind Sanctum, API rate limiting, and `operation_management` permission middleware.
+- Listed active sign-ups with volunteer contact details, safety acknowledgment data, ordering, and pagination metadata.
+- Added transactional sign-up removal with volunteer/operation row locks, same-day allowance and availability synchronization, and `signup_removed` activity logging with request IP.
+- Added `OperationAdminSignupsTest` coverage for permissions, pagination, contact data, removal, availability, same-day allowance, and activity logging.
+
+**Verification & Documentation Notes:**
+- PHPUnit: `php artisan test` — **107 / 107 tests passing (622 assertions)**, including all 7 admin sign-up tests.
+- Laravel Pint: all changed PHP files pass formatting checks.
+- **Next step:** Complete the Phase 3 integration and QA sign-off.
+
 ### Update 3.7: Cancel and Complete Operations
 *November 29, 2026*
 
