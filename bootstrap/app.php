@@ -28,14 +28,9 @@ return Application::configure(basePath: dirname(__DIR__))
             'approved_volunteer' => EnsureApprovedVolunteer::class,
             'operations.view' => EnsureOperationsViewer::class,
         ]);
-    })
-    $middleware->alias([
-        'role' => EnsureRole::class,
-        'permission' => EnsurePermission::class,
-    ]);
 
-    $middleware->trustProxies(at: '*');
-})
+        $middleware->trustProxies(at: '*');
+    })
     ->withExceptions(function (Exceptions $exceptions) {
         // Always answer /api requests with JSON, even without an Accept header
         $exceptions->shouldRenderJsonWhen(
