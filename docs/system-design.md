@@ -239,13 +239,15 @@ flowchart TD
 - [x] ~~Automatic `on_operation` availability calculation and admin action logging~~
 - [ ] PHPUnit concurrency stress test, frontend integration, QA sign-off, and tag `v0.3.0`
 
-### Phase 4: Attendance and Participation
-- [ ] Update `docs/api.md` and Postman with Phase 4 endpoints
-- [ ] Add Phase 4 migrations (`attendance` table and operation `checkin_code`)
-- [ ] Volunteer check-in and check-out endpoints (code check, server time, no GPS, no double check-in)
-- [ ] Admin attendance confirmation, rejection, manual entry, and code regeneration
-- [ ] Verified hours calculation (confirmed records only), auto-`absent` on operation completion, and volunteer own-history endpoint
-- [ ] PHPUnit check-in/hours tests, end-to-end core-loop demo, and tag `v0.4.0`
+### Phase 4: Attendance and Participation *(Admin Backend Complete — Volunteer Check-In/Out Pending)*
+- [x] ~~Update `docs/api.md` and Postman with Phase 4 endpoints~~
+- [x] ~~Add Phase 4 migrations (`attendance` table and operation `checkin_code`)~~
+- [ ] Volunteer check-in and check-out endpoints (code check, server time, no GPS, no double check-in) — pending Suba's merge
+- [x] ~~Admin attendance confirmation, rejection, manual entry, and code regeneration~~
+- [x] ~~Verified hours calculation (confirmed records only) and auto-`absent` on operation completion~~
+- [ ] Volunteer own-history endpoint
+- [x] ~~PHPUnit tests for attendance, admin workflows, check-in-code regeneration, hours, and auto-`absent` behavior~~
+- [ ] Volunteer check-in/check-out tests, end-to-end core-loop demo, and tag `v0.4.0`
 
 ### Phase 5: Dashboard, Reports and Community Information
 - [ ] Update `docs/api.md` and Postman with Phase 5 endpoints

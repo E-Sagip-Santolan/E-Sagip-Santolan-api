@@ -10,6 +10,32 @@ Living changelog tracking every backend update across Phases 1–8 for `esagip-a
 
 ---
 
+## Phase 4 — Attendance & Participation
+
+### Task 1 & Task 2: Attendance Foundations and Admin Workflows
+*November 30, 2026 — 1:20 AM PHT*
+
+**Brief description:**
+Completed the Phase 4 attendance foundations and admin attendance workflows, including automatic absence marking when operations are completed.
+
+**Task 1 — Foundations and admin list:**
+- Finalized the Phase 4 API contract and Postman requests.
+- Added the `Attendance` model and relationships, verified-hours calculation, and operation check-in-code generation with admin-only API visibility.
+- Implemented the permission-protected admin attendance list with filters, counts, pagination, and privacy-safe responses.
+- PHPUnit full suite after Task 1: **130 tests passing (757 assertions)**.
+
+**Task 2 — Admin actions and completion behavior:**
+- Added admin attendance confirmation, rejection, manual entry, and operation check-in-code regeneration with activity logging and permission checks.
+- Added automatic `absent` records for active sign-ups without an existing attendance record when an operation is completed.
+- Added operation status guards and numeric route parameter constraints.
+- PHPUnit full suite after Task 2: **153 tests passing (893 assertions)**.
+
+**Migration & Integration Notes:**
+- No new migration was required; the existing `attendance` table migration is already applied on Neon.
+- Volunteer check-in/check-out endpoints and integration remain pending Suba's merge.
+
+---
+
 ## Phase 3 — Operations and Sign-Up
 https://github.com/E-Sagip-Santolan/E-Sagip-Santolan-api/pull/23/conflict?name=docs%252Fbackend-updates.md&ancestor_oid=d1fb05ac93406326dca96312070f1db8abec23a4&base_oid=42b6a2f13f86faaaf55d29849c763b5954e85b53&head_oid=3398ecb328623499c9ba58c6c3e77662139d1d2b
 ### Update 3.9: Valid ID Upload on Registration & Admin-Only ID Review

@@ -919,7 +919,7 @@ Errors:
 
 #### POST /api/operations/{id}/cancel
 
-Who: active admins with `operation_management`, or `superadmin`. Sets stored status to `cancelled`, including when the operation has started, and logs `operation_cancelled` in module `operations` with the request IP. Existing sign-ups remain recorded. Volunteers cannot cancel their sign-up while the operation is cancelled; the action is available again if it is revived before `starts_at`.
+Who: active admins with `operation_management`, or `superadmin`. Sets stored status to `cancelled`, including when the operation has started, and logs `operation_cancelled` in module `operations` with the request IP. Existing sign-ups remain recorded. A completed operation cannot be cancelled. Volunteers cannot cancel their sign-up while the operation is cancelled; the action is available again if it is revived before `starts_at`.
 
 Request: no body.
 
@@ -943,11 +943,12 @@ Errors:
 | 401 | Missing, wrong, or expired token. |
 | 403 | Caller is a volunteer, disabled, or lacks `operation_management`. |
 | 404 | Operation not found. |
+| 409 | Completed operations cannot be cancelled. |
 | 429 | Too many requests. |
 
 #### POST /api/operations/{id}/complete
 
-Who: active admins with `operation_management`, or `superadmin`. Sets stored status to `completed`, including before `ends_at` or after cancellation, and logs `operation_completed` in module `operations` with the request IP. In the same transaction, it creates an `attendance` record with `status: "absent"`, `source: "app"`, `checkin_at: null`, and `checkout_at: null` for each signed-up volunteer who has no attendance record yet.
+Who: active admins with `operation_management`, or `superadmin`. Sets stored status to `completed`, including before `ends_at`, and logs `operation_completed` in module `operations` with the request IP. A cancelled operation cannot be completed. In the same transaction, it creates an `attendance` record with `status: "absent"`, `source: "app"`, `checkin_at: null`, and `checkout_at: null` for each active signed-up volunteer who has no attendance record yet.
 
 Request: no body.
 
@@ -974,6 +975,7 @@ Errors:
 | 401 | Missing, wrong, or expired token. |
 | 403 | Caller is a volunteer, disabled, or lacks `operation_management`. |
 | 404 | Operation not found. |
+| 409 | Cancelled operations cannot be completed. |
 | 429 | Too many requests. |
 
 #### GET /api/operations/{id}/signups
@@ -1455,7 +1457,7 @@ Errors:
 | 401 | Missing, wrong, or expired token. |
 | 403 | Caller is a volunteer, disabled, or lacks `operation_management`. |
 | 404 | Operation not found. |
-| 409 | Operation is completed or cancelled. |
+| 409 | Check-in code can only be regenerated for scheduled operations. |
 | 429 | Too many requests. |
 
 ### Phase 4 assumptions to confirm
