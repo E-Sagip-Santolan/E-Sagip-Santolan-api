@@ -5,8 +5,8 @@ namespace App\Http\Controllers;
 use App\Http\Requests\ListVolunteersRequest;
 use App\Http\Requests\RejectVolunteerRequest;
 use App\Http\Resources\VolunteerResource;
-use App\Models\ActivityLog;
 use App\Models\User;
+use App\Services\ActivityLogger;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -118,12 +118,11 @@ class VolunteerController extends Controller
                 'rejection_reason' => null,
             ]);
 
-            ActivityLog::record(
-                $request->user()->id,
+            ActivityLogger::log(
+                $request->user(),
                 'volunteer_approved',
                 'volunteers',
                 "Approved volunteer #{$volunteer->id} ({$volunteer->email}).",
-                $request->ip(),
             );
         });
 
@@ -167,12 +166,11 @@ class VolunteerController extends Controller
                 $details .= " Reason: {$reason}";
             }
 
-            ActivityLog::record(
-                $request->user()->id,
+            ActivityLogger::log(
+                $request->user(),
                 'volunteer_rejected',
                 'volunteers',
                 $details,
-                $request->ip(),
             );
         });
 
