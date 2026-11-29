@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Attendance;
 use App\Models\Operation;
 use App\Models\Signup;
 use App\Models\User;
@@ -157,6 +158,81 @@ class OperationCancelAndMyTasksTest extends TestCase
         $this->postJson("/api/operations/{$cancelled->id}/cancel-signup")
             ->assertUnprocessable()
             ->assertJsonValidationErrors(['operation']);
+    }
+
+    public function test_my_tasks_keeps_completed_operations_with_pending_open_attendance_and_excludes_cancelled(): void
+    {
+        $volunteer = $this->createVolunteer();
+        $otherVolunteer = $this->createVolunteer();
+
+        $completedPendingCheckout = $this->createOperation('2026-11-29 08:00:00', status: Operation::STATUS_COMPLETED);
+        $expiredPendingCheckout = $this->createOperation('2026-11-29 07:00:00', endsAt: '2026-11-29 09:00:00');
+        $completedCheckedOut = $this->createOperation('2026-11-29 06:00:00', status: Operation::STATUS_COMPLETED);
+        $completedConfirmed = $this->createOperation('2026-11-29 05:00:00', status: Operation::STATUS_COMPLETED);
+        $cancelledPendingCheckout = $this->createOperation('2026-11-29 08:30:00', status: Operation::STATUS_CANCELLED);
+
+        $signupOpenCompleted = $this->createSignup($completedPendingCheckout, $volunteer);
+        Attendance::create([
+            'signup_id' => $signupOpenCompleted->id,
+            'checkin_at' => now()->subHours(2),
+            'checkout_at' => null,
+            'status' => Attendance::STATUS_PENDING,
+            'source' => Attendance::SOURCE_APP,
+        ]);
+
+        $signupOpenExpired = $this->createSignup($expiredPendingCheckout, $volunteer);
+        Attendance::create([
+            'signup_id' => $signupOpenExpired->id,
+            'checkin_at' => now()->subHours(3),
+            'checkout_at' => null,
+            'status' => Attendance::STATUS_PENDING,
+            'source' => Attendance::SOURCE_APP,
+        ]);
+
+        $signupClosed = $this->createSignup($completedCheckedOut, $volunteer);
+        Attendance::create([
+            'signup_id' => $signupClosed->id,
+            'checkin_at' => now()->subHours(4),
+            'checkout_at' => now()->subHour(),
+            'status' => Attendance::STATUS_PENDING,
+            'source' => Attendance::SOURCE_APP,
+        ]);
+
+        $signupConfirmed = $this->createSignup($completedConfirmed, $volunteer);
+        Attendance::create([
+            'signup_id' => $signupConfirmed->id,
+            'checkin_at' => now()->subHours(5),
+            'checkout_at' => null,
+            'status' => Attendance::STATUS_CONFIRMED,
+            'source' => Attendance::SOURCE_APP,
+        ]);
+
+        $signupCancelled = $this->createSignup($cancelledPendingCheckout, $volunteer);
+        Attendance::create([
+            'signup_id' => $signupCancelled->id,
+            'checkin_at' => now()->subHour(),
+            'checkout_at' => null,
+            'status' => Attendance::STATUS_PENDING,
+            'source' => Attendance::SOURCE_APP,
+        ]);
+
+        $otherSignup = $this->createSignup($completedCheckedOut, $otherVolunteer);
+        Attendance::create([
+            'signup_id' => $otherSignup->id,
+            'checkin_at' => now()->subHours(2),
+            'checkout_at' => null,
+            'status' => Attendance::STATUS_PENDING,
+            'source' => Attendance::SOURCE_APP,
+        ]);
+
+        $response = $this->actingAs($volunteer)
+            ->getJson('/api/my-tasks')
+            ->assertOk();
+
+        $this->assertSame(
+            [$expiredPendingCheckout->id, $completedPendingCheckout->id],
+            collect($response->json('data'))->pluck('id')->all(),
+        );
     }
 
     protected function tearDown(): void

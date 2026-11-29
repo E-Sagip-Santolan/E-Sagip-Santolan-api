@@ -562,12 +562,26 @@ class OperationController extends Controller
             ->withExists([
                 'activeSignups as is_signed_up' => fn (Builder $signups) => $signups->where('user_id', $user->id),
             ])
-            ->where('operations.status', Operation::STATUS_SCHEDULED)
-            ->where('operations.ends_at', '>', now())
             ->whereHas(
                 'activeSignups',
                 fn (Builder $signups) => $signups->where('user_id', $user->id),
             )
+            ->where(function (Builder $query) use ($user) {
+                $query->where(function (Builder $active) {
+                    $active->where('operations.status', Operation::STATUS_SCHEDULED)
+                        ->where('operations.ends_at', '>', now());
+                })->orWhere(function (Builder $pendingCheckout) use ($user) {
+                    $pendingCheckout->where('operations.status', '!=', Operation::STATUS_CANCELLED)
+                        ->whereHas('activeSignups', function (Builder $signups) use ($user) {
+                            $signups->where('user_id', $user->id)
+                                ->whereHas('attendance', function (Builder $attendance) {
+                                    $attendance->where('status', Attendance::STATUS_PENDING)
+                                        ->whereNotNull('checkin_at')
+                                        ->whereNull('checkout_at');
+                                });
+                        });
+                });
+            })
             ->orderBy('operations.starts_at')
             ->orderBy('operations.id')
             ->get();
