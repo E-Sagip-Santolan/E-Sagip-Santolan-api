@@ -99,6 +99,22 @@ class User extends Authenticatable
     }
 
     /**
+     * Operations created by this admin.
+     */
+    public function createdOperations(): HasMany
+    {
+        return $this->hasMany(Operation::class, 'created_by');
+    }
+
+    /**
+     * Operation sign-ups made by this user.
+     */
+    public function signups(): HasMany
+    {
+        return $this->hasMany(Signup::class);
+    }
+
+    /**
      * Admin who approved this volunteer.
      */
     public function approver(): BelongsTo
@@ -132,6 +148,38 @@ class User extends Authenticatable
     public function isVolunteer(): bool
     {
         return $this->role === self::ROLE_VOLUNTEER;
+    }
+
+    public function isApprovedVolunteer(): bool
+    {
+        return $this->is_active
+            && $this->isVolunteer()
+            && $this->status === self::STATUS_APPROVED;
+    }
+
+    public function syncOperationAvailability(): void
+    {
+        $hasActiveOperation = $this->signups()
+            ->where('status', Signup::STATUS_SIGNED_UP)
+            ->whereHas('operation', function ($query) {
+                $query->where('status', Operation::STATUS_SCHEDULED)
+                    ->where('ends_at', '>', now());
+            })
+            ->exists();
+
+        $profile = $this->volunteerProfile;
+
+        if (! $profile) {
+            return;
+        }
+
+        $availability = $hasActiveOperation
+            ? VolunteerProfile::AVAILABILITY_ON_OPERATION
+            : VolunteerProfile::AVAILABILITY_AVAILABLE;
+
+        if ($profile->availability !== $availability) {
+            $profile->forceFill(['availability' => $availability])->save();
+        }
     }
 
     /**

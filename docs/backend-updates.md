@@ -12,6 +12,26 @@ Living changelog tracking every backend update across Phases 1–8 for `esagip-a
 
 ## Phase 3 — Operations and Sign-Up
 
+### Update 3.2: Phase 3 Database and Model Foundations
+*November 29, 2026*
+
+**Brief description:**
+Added the Phase 3 operation model, access middleware, and migration updates while preserving the already-merged table-creation migrations.
+
+**What changed:**
+- Added an additive migration for required operation end-time and safety-reminder fields, legacy-row backfill, and operation/sign-up filter indexes. Existing Phase 3 table migrations were not edited or duplicated.
+- Added `Operation`, `Signup`, and `SafetyAcknowledgment` models and their relationships, operation display-state helpers, reminder-version incrementing, and volunteer operation-availability synchronization.
+- Registered the `approved_volunteer` and `operations.view` middleware aliases with server-side access checks.
+- Updated the existing operation seeder to create two idempotent dummy operations linked to seeded skills. It remains an explicit seeder and is not added to `DatabaseSeeder`.
+- Updated Phase 3 project scope and migration checklist documentation.
+
+**Verification & Documentation Notes:**
+- PHPUnit: **64 / 64 tests passing (350 assertions)**. Feature tests cover Phase 3 schema, foreign-key and uniqueness constraints, operation state/version/availability helpers, access middleware, and seeder behavior.
+- Laravel Pint: all changed PHP files pass formatting checks.
+- **Next step:** Implement and test the Phase 3 operation and sign-up endpoints.
+
+---
+
 ### Update 3.1: Phase 3 ERD, API Contract & Postman Collection
 *November 29, 2026*
 

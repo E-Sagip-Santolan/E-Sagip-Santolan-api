@@ -232,7 +232,7 @@ flowchart TD
 
 ### Phase 3: Operations and Sign-Up
 - [x] ~~Update `docs/api.md` and Postman with Phase 3 endpoints~~
-- [ ] Add Phase 3 migrations (`operations`, `operation_skills`, `signups`, `safety_acknowledgments`) and constraints/indexes
+- [x] ~~Add Phase 3 migrations (`operations`, `operation_skills`, `signups`, `safety_acknowledgments`) and constraints/indexes~~
 - [ ] Operations CRUD (create, edit, cancel, complete; derived `Ongoing` / `Full` states; slot limit guard)
 - [ ] Transactional slot-locked volunteer sign-up & cancel (approved volunteers only, safety reminder acknowledgment, no duplicates)
 - [ ] Automatic `on_operation` availability calculation and admin action logging
