@@ -15,6 +15,7 @@ use App\Models\ActivityLog;
 use App\Models\Operation;
 use App\Models\Signup;
 use App\Models\User;
+use App\Services\ActivityLogger;
 use Carbon\Carbon;
 use DateTimeInterface;
 use Illuminate\Database\Eloquent\Builder;
@@ -429,6 +430,13 @@ class OperationController extends Controller
 
             $user->syncOperationAvailability();
 
+            ActivityLogger::log(
+                $user,
+                'signup_joined',
+                'operations',
+                "Signed up for operation #{$operation->id}.",
+            );
+
             return response()->json([
                 'data' => new SignupResource($signup->load('safetyAcknowledgment')),
                 'message' => 'Signed up for operation.',
@@ -477,6 +485,13 @@ class OperationController extends Controller
 
             $signup->update(['status' => Signup::STATUS_CANCELLED]);
             $user->syncOperationAvailability();
+
+            ActivityLogger::log(
+                $user,
+                'signup_cancelled',
+                'operations',
+                "Cancelled sign-up for operation #{$operation->id}.",
+            );
 
             return response()->json([
                 'data' => [
