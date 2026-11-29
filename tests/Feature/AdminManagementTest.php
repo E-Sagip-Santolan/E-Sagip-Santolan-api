@@ -206,4 +206,45 @@ class AdminManagementTest extends TestCase
             ->assertStatus(422)
             ->assertJsonValidationErrors(['role', 'is_active', 'permissions.0']);
     }
+
+    public function test_disabling_admin_revokes_all_sanctum_tokens(): void
+    {
+        $superadmin = $this->createSuperadmin();
+        $admin = User::factory()->create([
+            'role' => User::ROLE_ADMIN,
+            'status' => User::STATUS_APPROVED,
+            'is_active' => true,
+        ]);
+
+        $token = $admin->createToken('admin-portal');
+
+        Sanctum::actingAs($superadmin);
+
+        $this->putJson("/api/admins/{$admin->id}", [
+            'is_active' => false,
+        ])
+            ->assertStatus(200)
+            ->assertJsonPath('data.is_active', false);
+
+        $this->assertDatabaseMissing('personal_access_tokens', [
+            'id' => $token->accessToken->id,
+        ]);
+    }
+
+    public function test_superadmin_cannot_disable_or_demote_own_account(): void
+    {
+        $superadmin = $this->createSuperadmin();
+        Sanctum::actingAs($superadmin);
+
+        $this->putJson("/api/admins/{$superadmin->id}", [
+            'is_active' => false,
+            'role' => User::ROLE_ADMIN,
+        ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['is_active', 'role']);
+
+        $superadmin->refresh();
+        $this->assertTrue($superadmin->is_active);
+        $this->assertSame(User::ROLE_SUPERADMIN, $superadmin->role);
+    }
 }
