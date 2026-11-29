@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\AdminController;
 use App\Http\Controllers\AttendanceAdminController;
+use App\Http\Controllers\AttendanceController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\OperationController;
 use App\Http\Controllers\ProfileController;
@@ -66,6 +67,11 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
         Route::post('/operations/{id}/cancel-signup', [OperationController::class, 'cancelSignup'])
             ->whereNumber('id');
         Route::get('/my-tasks', [OperationController::class, 'myTasks']);
+        Route::post('/operations/{id}/checkin', [AttendanceController::class, 'checkin'])
+            ->whereNumber('id');
+        Route::post('/operations/{id}/checkout', [AttendanceController::class, 'checkout'])
+            ->whereNumber('id');
+        Route::get('/me/attendance', [AttendanceController::class, 'history']);
     });
 
     Route::middleware('permission:volunteer_approvals')->group(function () {
