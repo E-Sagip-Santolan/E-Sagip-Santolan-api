@@ -18,6 +18,30 @@ class RegisterRequest extends FormRequest
     }
 
     /**
+     * Normalize string booleans sent via multipart/form-data from mobile clients.
+     */
+    protected function prepareForValidation(): void
+    {
+        $normalized = [];
+
+        foreach (['is_resident', 'consent'] as $field) {
+            if ($this->has($field) && is_string($this->input($field))) {
+                $value = strtolower($this->input($field));
+
+                if ($value === 'true') {
+                    $normalized[$field] = true;
+                } elseif ($value === 'false') {
+                    $normalized[$field] = false;
+                }
+            }
+        }
+
+        if ($normalized !== []) {
+            $this->merge($normalized);
+        }
+    }
+
+    /**
      * Validation rules for volunteer sign-up.
      *
      * @return array<string, mixed>
@@ -38,6 +62,7 @@ class RegisterRequest extends FormRequest
             'skills.*' => ['integer', 'exists:skills,id'],
             'consent' => ['required', 'boolean', 'accepted'],
             'policy_version' => ['sometimes', 'string', 'max:50'],
+            'valid_id' => ['required', 'file', 'mimes:jpg,jpeg,png', 'max:5120'],
         ];
     }
 
@@ -53,6 +78,9 @@ class RegisterRequest extends FormRequest
             'is_resident.accepted' => 'You must be a resident of Barangay Santolan.',
             'consent.accepted' => 'You must accept the privacy notice.',
             'skills.*.exists' => 'The selected skill is invalid.',
+            'valid_id.required' => 'Please upload a valid ID image (JPG or PNG, max 5 MB).',
+            'valid_id.mimes' => 'The valid ID must be a JPG or PNG image.',
+            'valid_id.max' => 'The valid ID must not be greater than 5 MB.',
         ];
     }
 }

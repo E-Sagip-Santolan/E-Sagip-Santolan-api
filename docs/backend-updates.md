@@ -12,6 +12,23 @@ Living changelog tracking every backend update across Phases 1–8 for `esagip-a
 
 ## Phase 3 — Operations and Sign-Up
 
+### Update 3.9: Valid ID Upload on Registration & Admin-Only ID Review
+*November 29, 2026 — 2:35 PM PHT*
+
+**Brief description:**
+Added required Valid ID image upload (`valid_id`, JPG/PNG, max 5 MB via `multipart/form-data`) to `POST /api/register`, stored privately in PostgreSQL (`volunteer_profiles`), plus an admin-only `GET /api/volunteers/{id}/id-document` streaming endpoint with `activity_logs` IP auditing.
+
+**What changed:**
+- Added additive migration `2026_11_29_150000_add_id_document_fields_to_volunteer_profiles_table.php` (`id_document_data`, `id_document_mime`, `id_document_size`, `id_document_uploaded_at`).
+- Updated `VolunteerProfile` (hiding `id_document_data`), `RegisterRequest` (multipart boolean normalization + `valid_id` rules), `AuthController::register()`, `VolunteerResource` (`has_valid_id`, `id_document_uploaded_at`), `VolunteerController::idDocument()`, and `routes/api.php`.
+- Updated `RegisterTest`, added `VolunteerIdDocumentTest`, and synced `docs/erd.dbml`, `docs/api.md`, `docs/context.md`, and `docs/postman/esagip-api.postman_collection.json`.
+
+**Verification & Documentation Notes:**
+- PHPUnit: `php artisan test` — **112 / 112 tests passing (647 assertions)**.
+- **Deployment note:** Run `php artisan migrate --force` on Neon so `volunteer_profiles` gets the new ID columns.
+
+---
+
 ### Update 3.8: Admin Sign-Up Roster and Removal
 *November 29, 2026*
 

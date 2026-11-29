@@ -9,6 +9,7 @@ use App\Models\ActivityLog;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Facades\DB;
 
 class VolunteerController extends Controller
@@ -22,7 +23,10 @@ class VolunteerController extends Controller
 
         $query = User::query()
             ->where('role', User::ROLE_VOLUNTEER)
-            ->with(['volunteerProfile', 'skills'])
+            ->with([
+                'volunteerProfile:id,user_id,contact_number,address_area,birthdate,is_resident,availability,training,id_document_mime,id_document_size,id_document_uploaded_at',
+                'skills',
+            ])
             ->latest('id');
 
         if (! empty($filters['status'])) {
@@ -182,5 +186,42 @@ class VolunteerController extends Controller
             'data' => new VolunteerResource($volunteer),
             'message' => 'Volunteer rejected.',
         ], 200);
+    }
+
+    /**
+     * Stream a volunteer's private valid ID image to authorized admins and log the access.
+     */
+    public function idDocument(Request $request, int $id): Response|JsonResponse
+    {
+        $volunteer = User::query()
+            ->where('role', User::ROLE_VOLUNTEER)
+            ->with('volunteerProfile')
+            ->find($id);
+
+        $profile = $volunteer?->volunteerProfile;
+
+        if (! $volunteer || ! $profile || empty($profile->id_document_data)) {
+            return response()->json(['message' => 'Not found.'], 404);
+        }
+
+        $binary = base64_decode($profile->id_document_data, true);
+
+        if ($binary === false) {
+            return response()->json(['message' => 'Not found.'], 404);
+        }
+
+        ActivityLog::record(
+            $request->user()->id,
+            'volunteer_id_viewed',
+            'volunteers',
+            "Viewed valid ID for volunteer #{$volunteer->id} ({$volunteer->email}).",
+            $request->ip(),
+        );
+
+        return response($binary, 200, [
+            'Content-Type' => $profile->id_document_mime ?: 'image/jpeg',
+            'Content-Length' => (string) strlen($binary),
+            'Cache-Control' => 'private, no-store',
+        ]);
     }
 }

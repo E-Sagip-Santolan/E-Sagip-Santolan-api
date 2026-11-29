@@ -79,15 +79,27 @@
               {
                 "key": "Accept",
                 "value": "application/json"
-              },
-              {
-                "key": "Content-Type",
-                "value": "application/json"
               }
             ],
             "body": {
-              "mode": "raw",
-              "raw": "{\n  \"name\": \"Juan Dela Cruz\",\n  \"email\": \"juan@example.com\",\n  \"password\": \"Password123\",\n  \"password_confirmation\": \"Password123\",\n  \"contact_number\": \"09171234567\",\n  \"address_area\": \"Zone 1, Sgt. de Leon St., Santolan\",\n  \"birthdate\": \"2000-05-14\",\n  \"is_resident\": true,\n  \"availability\": \"available\",\n  \"training\": \"Red Cross Basic First Aid (2025)\",\n  \"skills\": [1, 4, 7],\n  \"consent\": true,\n  \"policy_version\": \"1.0\"\n}"
+              "mode": "formdata",
+              "formdata": [
+                { "key": "name", "value": "Juan Dela Cruz", "type": "text" },
+                { "key": "email", "value": "juan@example.com", "type": "text" },
+                { "key": "password", "value": "Password123", "type": "text" },
+                { "key": "password_confirmation", "value": "Password123", "type": "text" },
+                { "key": "contact_number", "value": "09171234567", "type": "text" },
+                { "key": "address_area", "value": "Zone 1, Sgt. de Leon St., Santolan", "type": "text" },
+                { "key": "birthdate", "value": "2000-05-14", "type": "text" },
+                { "key": "is_resident", "value": "true", "type": "text" },
+                { "key": "availability", "value": "available", "type": "text" },
+                { "key": "training", "value": "Red Cross Basic First Aid (2025)", "type": "text" },
+                { "key": "skills[0]", "value": "1", "type": "text" },
+                { "key": "skills[1]", "value": "4", "type": "text" },
+                { "key": "consent", "value": "true", "type": "text" },
+                { "key": "policy_version", "value": "1.0", "type": "text" },
+                { "key": "valid_id", "type": "file", "src": "", "description": "Required JPG or PNG image (max 5 MB)" }
+              ]
             },
             "url": {
               "raw": "{{base_url}}/register",
@@ -777,6 +789,41 @@
               ]
             },
             "description": "Admin with volunteer_approvals or superadmin. Returns volunteer counts by status."
+          },
+          "response": []
+        },
+        {
+          "name": "Get Volunteer Valid ID",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/volunteers/12/id-document",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "volunteers",
+                "12",
+                "id-document"
+              ]
+            },
+            "description": "Admin with volunteer_approvals or superadmin. Streams the volunteer's private valid ID image (JPG/PNG) and writes a volunteer_id_viewed activity log entry."
           },
           "response": []
         },

@@ -5,12 +5,26 @@ namespace Tests\Feature;
 use App\Models\Skill;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Hash;
 use Tests\TestCase;
 
 class RegisterTest extends TestCase
 {
     use RefreshDatabase;
+
+    /**
+     * Minimal valid 1x1 PNG binary (works without the GD PHP extension).
+     */
+    private const ONE_BY_ONE_PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
+
+    private function fakeValidId(string $filename = 'valid-id.png'): UploadedFile
+    {
+        return UploadedFile::fake()->createWithContent(
+            $filename,
+            base64_decode(self::ONE_BY_ONE_PNG, true),
+        );
+    }
 
     private function validPayload(array $overrides = []): array
     {
@@ -22,25 +36,26 @@ class RegisterTest extends TestCase
             'contact_number' => '09171234567',
             'address_area' => 'Zone 1, Sgt. de Leon St., Santolan',
             'birthdate' => '2000-05-14',
-            'is_resident' => true,
+            'is_resident' => 'true',
             'availability' => 'available',
             'training' => 'Red Cross Basic First Aid (2025)',
             'skills' => [],
-            'consent' => true,
+            'consent' => 'true',
             'policy_version' => '1.0',
+            'valid_id' => $this->fakeValidId(),
         ], $overrides);
     }
 
-    public function test_volunteer_can_register_with_valid_data(): void
+    public function test_volunteer_can_register_with_valid_data_and_id_upload(): void
     {
         $skill = Skill::create([
             'name' => 'First Aid',
             'category' => 'Medical',
         ]);
 
-        $response = $this->postJson('/api/register', $this->validPayload([
+        $response = $this->post('/api/register', $this->validPayload([
             'skills' => [$skill->id],
-        ]));
+        ]), ['Accept' => 'application/json']);
 
         $response->assertStatus(201)
             ->assertJsonStructure([
@@ -56,7 +71,7 @@ class RegisterTest extends TestCase
             ->assertJsonPath('data.user.permissions', [])
             ->assertJsonPath('message', 'Registration received. Waiting for admin approval.');
 
-        $user = User::where('email', 'juan@example.com')->first();
+        $user = User::where('email', 'juan@example.com')->with('volunteerProfile')->first();
         $this->assertNotNull($user);
         $this->assertTrue(Hash::check('Password123', $user->password));
 
@@ -65,7 +80,10 @@ class RegisterTest extends TestCase
             'contact_number' => '09171234567',
             'is_resident' => true,
             'availability' => 'available',
+            'id_document_mime' => 'image/png',
         ]);
+        $this->assertNotNull($user->volunteerProfile->id_document_data);
+        $this->assertNotNull($user->volunteerProfile->id_document_uploaded_at);
 
         $this->assertDatabaseHas('volunteer_skills', [
             'user_id' => $user->id,
@@ -78,19 +96,20 @@ class RegisterTest extends TestCase
         ]);
     }
 
-    public function test_register_returns_422_for_invalid_data(): void
+    public function test_register_returns_422_for_invalid_data_and_invalid_id_file(): void
     {
         User::factory()->create(['email' => 'taken@example.com']);
 
-        $response = $this->postJson('/api/register', $this->validPayload([
+        $response = $this->post('/api/register', $this->validPayload([
             'email' => 'taken@example.com',
             'password' => 'weak',
             'password_confirmation' => 'weak',
             'birthdate' => now()->subYears(17)->toDateString(),
-            'is_resident' => false,
-            'consent' => false,
+            'is_resident' => 'false',
+            'consent' => 'false',
             'skills' => [9999],
-        ]));
+            'valid_id' => UploadedFile::fake()->create('id.pdf', 100, 'application/pdf'),
+        ]), ['Accept' => 'application/json']);
 
         $response->assertStatus(422)
             ->assertJsonPath('message', 'The given data was invalid.')
@@ -101,7 +120,27 @@ class RegisterTest extends TestCase
                 'is_resident',
                 'consent',
                 'skills.0',
+                'valid_id',
             ]);
+    }
+
+    public function test_register_returns_422_when_valid_id_is_missing_or_exceeds_5mb(): void
+    {
+        $payloadWithoutId = $this->validPayload();
+        unset($payloadWithoutId['valid_id']);
+
+        $this->post('/api/register', $payloadWithoutId, ['Accept' => 'application/json'])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['valid_id']);
+
+        $oversized = UploadedFile::fake()->create('huge.png', 5121, 'image/png');
+
+        $this->post('/api/register', $this->validPayload([
+            'email' => 'oversized@example.com',
+            'valid_id' => $oversized,
+        ]), ['Accept' => 'application/json'])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['valid_id']);
     }
 
     public function test_register_is_rate_limited_after_five_attempts(): void

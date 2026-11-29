@@ -21,8 +21,12 @@ class AuthController extends Controller
     public function register(RegisterRequest $request): JsonResponse
     {
         $data = $request->validated();
+        $idFile = $request->file('valid_id');
+        $idDocumentData = base64_encode($idFile->get());
+        $idDocumentMime = $idFile->getMimeType() ?: 'image/jpeg';
+        $idDocumentSize = (int) $idFile->getSize();
 
-        $user = DB::transaction(function () use ($data) {
+        $user = DB::transaction(function () use ($data, $idDocumentData, $idDocumentMime, $idDocumentSize) {
             // Always force volunteer + pending on public sign-up.
             $user = User::create([
                 'name' => trim($data['name']),
@@ -40,6 +44,10 @@ class AuthController extends Controller
                 'is_resident' => true,
                 'availability' => $data['availability'] ?? VolunteerProfile::AVAILABILITY_AVAILABLE,
                 'training' => $data['training'] ?? null,
+                'id_document_data' => $idDocumentData,
+                'id_document_mime' => $idDocumentMime,
+                'id_document_size' => $idDocumentSize,
+                'id_document_uploaded_at' => now(),
             ]);
 
             if (! empty($data['skills'])) {
