@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\AdminPermission;
 use App\Models\Operation;
+use App\Models\Skill;
 use App\Models\Signup;
 use App\Models\User;
 use App\Models\VolunteerProfile;
@@ -32,6 +33,11 @@ class OperationAdminSignupsTest extends TestCase
         $operation = $this->createOperation();
         $firstVolunteer = $this->createVolunteerWithProfile('Juan Dela Cruz', 'juan@example.com');
         $secondVolunteer = $this->createVolunteerWithProfile('Maria Santos', 'maria@example.com');
+        $skill = Skill::create([
+            'name' => 'First Aid',
+            'category' => 'Medical',
+        ]);
+        $secondVolunteer->skills()->attach($skill->id);
         $firstSignup = $this->createSignup($operation, $firstVolunteer);
         $this->createAcknowledgment($firstSignup, '1.0', '2026-11-29 09:10:00');
         $secondSignup = $this->createSignup($operation, $secondVolunteer);
@@ -52,6 +58,12 @@ class OperationAdminSignupsTest extends TestCase
                     'email' => 'maria@example.com',
                     'contact_number' => '09171234567',
                     'address_area' => 'Zone 1, Santolan',
+                    'availability' => VolunteerProfile::AVAILABILITY_ON_OPERATION,
+                    'skills' => [[
+                        'id' => $skill->id,
+                        'name' => 'First Aid',
+                        'category' => 'Medical',
+                    ]],
                     'status' => Signup::STATUS_SIGNED_UP,
                     'acknowledged_at' => '2026-11-29T09:20:00+08:00',
                     'reminder_version' => '1.1',

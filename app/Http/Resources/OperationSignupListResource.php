@@ -18,6 +18,8 @@ class OperationSignupListResource extends JsonResource
             'email' => $this->user->email,
             'contact_number' => $this->user->volunteerProfile?->contact_number,
             'address_area' => $this->user->volunteerProfile?->address_area,
+            'availability' => $this->user->volunteerProfile?->availability,
+            'skills' => SkillResource::collection($this->user->skills),
             'status' => $this->status,
             'acknowledged_at' => $this->safetyAcknowledgment?->acknowledged_at
                 ?->setTimezone('Asia/Manila')

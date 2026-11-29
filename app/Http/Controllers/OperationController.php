@@ -196,7 +196,7 @@ class OperationController extends Controller
         $page = (int) ($filters['page'] ?? 1);
         $perPage = (int) ($filters['per_page'] ?? 15);
         $signups = $operation->activeSignups()
-            ->with(['user.volunteerProfile', 'safetyAcknowledgment'])
+            ->with(['user.volunteerProfile', 'user.skills', 'safetyAcknowledgment'])
             ->orderBy('created_at')
             ->orderBy('id')
             ->paginate($perPage, ['*'], 'page', $page);

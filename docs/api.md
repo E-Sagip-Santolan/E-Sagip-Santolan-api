@@ -993,6 +993,10 @@ Success (200):
       "email": "juan@example.com",
       "contact_number": "09171234567",
       "address_area": "Zone 1, Sgt. de Leon St., Santolan",
+      "availability": "on_operation",
+      "skills": [
+        { "id": 1, "name": "First Aid", "category": "Medical" }
+      ],
       "status": "signed_up",
       "acknowledged_at": "2026-11-29T09:10:00+08:00",
       "reminder_version": "1.0"
