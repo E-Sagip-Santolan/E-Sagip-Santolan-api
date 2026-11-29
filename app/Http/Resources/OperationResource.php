@@ -29,6 +29,10 @@ class OperationResource extends JsonResource
             'remaining_slots' => $remainingSlots,
             'is_full' => $remainingSlots === 0,
             'is_signed_up' => (bool) $this->resource->getAttribute('is_signed_up'),
+            'checkin_code' => $this->when(
+                $request->user()?->hasPermission('operation_management') ?? false,
+                $this->checkin_code,
+            ),
             'skills' => SkillResource::collection($this->whenLoaded('skills')),
             'created_at' => $this->created_at?->toIso8601String(),
         ];

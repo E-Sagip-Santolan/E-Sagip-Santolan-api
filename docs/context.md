@@ -19,8 +19,9 @@ The free Render server sleeps when idle. The first request can take about a minu
 
 - Done: repository, Laravel project, Dockerfile, deployment to Render, `GET /api/health`, JSON error format, CORS, and `docs/api.md`.
 - Done: Phase 2 accounts, roles, approval, profile, skills, and admin endpoints.
-- Current: Phase 3 operations and sign-up foundations, with the API contract in `docs/api.md`.
-- Next: implement the Phase 3 operation and sign-up endpoints.
+- Done: Phase 3 operation and volunteer sign-up backend endpoints, foundations, and contract.
+- Current: Phase 4 attendance and participation API contract, documented in `docs/api.md` and the Postman collection.
+- Next: implement the Phase 4 attendance database foundations and endpoints.
 
 ## Environment settings (names only, never values)
 
@@ -49,13 +50,13 @@ The mobile app is not affected by CORS, because CORS only applies to browsers.
 - Admin permissions are checked on the server with middleware or policies, never only in the frontend.
 - The RBAC screen has four fixed presets: Super Administrator, Operations Manager, Content Officer and Auditor. The permission lists are in `docs/api.md`.
 
-## Current Phase 3 scope
+## Current Phase 4 scope
 
-Operation and sign-up database foundations, operation models and relationships, access middleware, local/staging seed data, and the Phase 3 API contract.
+Attendance database foundations and models, operation check-in codes, volunteer check-in/check-out and own attendance history, admin attendance review and manual records, activity logging, and the Phase 4 API contract.
 
-## Out of scope for Phase 3
+## Out of scope for Phase 4
 
-Attendance, community information, reports, the dashboard, settings, and the chatbot.
+Community information, reports, the dashboard, settings, and the chatbot.
 
 ## Team
 

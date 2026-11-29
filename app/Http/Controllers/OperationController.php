@@ -12,6 +12,7 @@ use App\Http\Resources\OperationResource;
 use App\Http\Resources\OperationSignupListResource;
 use App\Http\Resources\SignupResource;
 use App\Models\ActivityLog;
+use App\Models\Attendance;
 use App\Models\Operation;
 use App\Models\Signup;
 use App\Models\User;
@@ -46,6 +47,7 @@ class OperationController extends Controller
                 'safety_reminder' => trim($data['safety_reminder']),
                 'safety_reminder_version' => '1.0',
                 'status' => Operation::STATUS_SCHEDULED,
+                'checkin_code' => Operation::generateCheckinCode(),
                 'created_by' => $user->id,
             ]);
 
@@ -183,6 +185,48 @@ class OperationController extends Controller
         );
     }
 
+    public function regenerateCheckinCode(Request $request, int $id): JsonResponse
+    {
+        $admin = $request->user();
+
+        if (! $admin instanceof User) {
+            return response()->json(['message' => 'Unauthenticated.'], 401);
+        }
+
+        return DB::transaction(function () use ($request, $id, $admin): JsonResponse {
+            $operation = Operation::query()->lockForUpdate()->find($id);
+
+            if (! $operation) {
+                return response()->json(['message' => 'Not found.'], 404);
+            }
+
+            if ($operation->status !== Operation::STATUS_SCHEDULED) {
+                return response()->json([
+                    'message' => 'Check-in code can only be regenerated for scheduled operations.',
+                ], 409);
+            }
+
+            $operation->checkin_code = Operation::generateCheckinCode();
+            $operation->save();
+
+            ActivityLog::record(
+                $admin->id,
+                'checkin_code_regenerated',
+                'Attendance',
+                "operation_id={$operation->id}",
+                $request->ip(),
+            );
+
+            return response()->json([
+                'data' => [
+                    'operation_id' => $operation->id,
+                    'checkin_code' => $operation->checkin_code,
+                ],
+                'message' => 'Check-in code regenerated.',
+            ], 200);
+        });
+    }
+
     public function signups(ListOperationSignupsRequest $request, int $id): JsonResponse
     {
         $filters = $request->validated();
@@ -195,7 +239,7 @@ class OperationController extends Controller
         $page = (int) ($filters['page'] ?? 1);
         $perPage = (int) ($filters['per_page'] ?? 15);
         $signups = $operation->activeSignups()
-            ->with(['user.volunteerProfile', 'safetyAcknowledgment'])
+            ->with(['user.volunteerProfile', 'user.skills', 'safetyAcknowledgment'])
             ->orderBy('created_at')
             ->orderBy('id')
             ->paginate($perPage, ['*'], 'page', $page);
@@ -570,6 +614,37 @@ class OperationController extends Controller
                 return response()->json(['message' => 'Not found.'], 404);
             }
 
+            if ($status === Operation::STATUS_CANCELLED && $operation->status === Operation::STATUS_COMPLETED) {
+                return response()->json([
+                    'message' => 'Completed operations cannot be cancelled.',
+                ], 409);
+            }
+
+            if ($status === Operation::STATUS_COMPLETED && $operation->status === Operation::STATUS_CANCELLED) {
+                return response()->json([
+                    'message' => 'Cancelled operations cannot be completed.',
+                ], 409);
+            }
+
+            $absentMarkedCount = 0;
+
+            if ($status === Operation::STATUS_COMPLETED) {
+                $signupsWithoutAttendance = $operation->activeSignups()
+                    ->whereDoesntHave('attendance')
+                    ->get();
+
+                foreach ($signupsWithoutAttendance as $signup) {
+                    $signup->attendance()->create([
+                        'status' => Attendance::STATUS_ABSENT,
+                        'source' => Attendance::SOURCE_APP,
+                        'checkin_at' => null,
+                        'checkout_at' => null,
+                    ]);
+                }
+
+                $absentMarkedCount = $signupsWithoutAttendance->count();
+            }
+
             $volunteerIds = $operation->activeSignups()->pluck('user_id')->unique();
 
             $operation->status = $status;
@@ -588,12 +663,18 @@ class OperationController extends Controller
                 $request->ip(),
             );
 
+            $data = [
+                'id' => $operation->id,
+                'status' => $operation->status,
+                'display_status' => $operation->displayStatus(),
+            ];
+
+            if ($status === Operation::STATUS_COMPLETED) {
+                $data['absent_marked_count'] = $absentMarkedCount;
+            }
+
             return response()->json([
-                'data' => [
-                    'id' => $operation->id,
-                    'status' => $operation->status,
-                    'display_status' => $operation->displayStatus(),
-                ],
+                'data' => $data,
                 'message' => $message,
             ], 200);
         });

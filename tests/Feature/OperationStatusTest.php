@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\AdminPermission;
+use App\Models\Attendance;
 use App\Models\Operation;
 use App\Models\Signup;
 use App\Models\User;
@@ -61,7 +62,7 @@ class OperationStatusTest extends TestCase
         }
     }
 
-    public function test_superadmin_can_complete_before_end_or_after_cancellation_and_sync_availability(): void
+    public function test_superadmin_can_complete_before_end_and_sync_availability(): void
     {
         $superadmin = User::factory()->create([
             'role' => User::ROLE_SUPERADMIN,
@@ -70,11 +71,11 @@ class OperationStatusTest extends TestCase
         ]);
 
         foreach ([
-            ['starts_at' => '2026-11-29 12:00:00', 'status' => Operation::STATUS_SCHEDULED],
-            ['starts_at' => '2026-11-29 12:00:00', 'status' => Operation::STATUS_CANCELLED],
+            ['starts_at' => '2026-11-29 12:00:00'],
+            ['starts_at' => '2026-11-29 09:00:00'],
         ] as $case) {
             $volunteer = $this->createVolunteerWithProfile();
-            $operation = $this->createOperation($case['starts_at'], $case['status']);
+            $operation = $this->createOperation($case['starts_at']);
             $this->createSignup($operation, $volunteer);
 
             $this->actingAs($superadmin)
@@ -86,6 +87,7 @@ class OperationStatusTest extends TestCase
                         'id' => $operation->id,
                         'status' => Operation::STATUS_COMPLETED,
                         'display_status' => Operation::STATUS_COMPLETED,
+                        'absent_marked_count' => 1,
                     ],
                     'message' => 'Operation completed.',
                 ]);
@@ -101,6 +103,80 @@ class OperationStatusTest extends TestCase
                 'ip_address' => '203.0.113.21',
             ]);
         }
+    }
+
+    public function test_completion_marks_only_active_signups_without_attendance_absent(): void
+    {
+        $admin = $this->createAdminWithOperationPermission();
+        $operation = $this->createOperation();
+
+        $signups = [];
+        for ($index = 0; $index < 5; $index++) {
+            $volunteer = User::factory()->create([
+                'role' => User::ROLE_VOLUNTEER,
+                'status' => User::STATUS_APPROVED,
+                'is_active' => true,
+            ]);
+            $signups[] = $this->createSignup($operation, $volunteer);
+        }
+
+        $this->createAttendance($signups[1], Attendance::STATUS_PENDING);
+        $this->createAttendance($signups[2], Attendance::STATUS_CONFIRMED);
+        $this->createAttendance($signups[3], Attendance::STATUS_REJECTED);
+        $signups[4]->update(['status' => Signup::STATUS_CANCELLED]);
+
+        $this->actingAs($admin)
+            ->postJson("/api/operations/{$operation->id}/complete")
+            ->assertOk()
+            ->assertJsonPath('data.absent_marked_count', 1);
+
+        $this->assertDatabaseHas('attendance', [
+            'signup_id' => $signups[0]->id,
+            'status' => Attendance::STATUS_ABSENT,
+            'source' => Attendance::SOURCE_APP,
+            'checkin_at' => null,
+            'checkout_at' => null,
+        ]);
+        $this->assertDatabaseHas('attendance', [
+            'signup_id' => $signups[1]->id,
+            'status' => Attendance::STATUS_PENDING,
+        ]);
+        $this->assertDatabaseHas('attendance', [
+            'signup_id' => $signups[2]->id,
+            'status' => Attendance::STATUS_CONFIRMED,
+        ]);
+        $this->assertDatabaseHas('attendance', [
+            'signup_id' => $signups[3]->id,
+            'status' => Attendance::STATUS_REJECTED,
+        ]);
+        $this->assertDatabaseHas('signups', [
+            'id' => $signups[4]->id,
+            'status' => Signup::STATUS_CANCELLED,
+        ]);
+        $this->assertDatabaseMissing('attendance', ['signup_id' => $signups[4]->id]);
+    }
+
+    public function test_cancel_and_complete_reject_the_opposite_terminal_status(): void
+    {
+        $admin = $this->createAdminWithOperationPermission();
+        $completedOperation = $this->createOperation(
+            status: Operation::STATUS_COMPLETED,
+        );
+        $cancelledOperation = $this->createOperation(
+            status: Operation::STATUS_CANCELLED,
+        );
+
+        $this->actingAs($admin)
+            ->postJson("/api/operations/{$completedOperation->id}/cancel")
+            ->assertStatus(409)
+            ->assertExactJson(['message' => 'Completed operations cannot be cancelled.']);
+
+        $this->postJson("/api/operations/{$cancelledOperation->id}/complete")
+            ->assertStatus(409)
+            ->assertExactJson(['message' => 'Cancelled operations cannot be completed.']);
+
+        $this->assertSame(Operation::STATUS_COMPLETED, $completedOperation->fresh()->status);
+        $this->assertSame(Operation::STATUS_CANCELLED, $cancelledOperation->fresh()->status);
     }
 
     public function test_both_status_routes_require_authentication(): void
@@ -216,6 +292,15 @@ class OperationStatusTest extends TestCase
             'user_id' => $volunteer->id,
             'status' => Signup::STATUS_SIGNED_UP,
             'created_at' => now(),
+        ]);
+    }
+
+    private function createAttendance(Signup $signup, string $status): Attendance
+    {
+        return Attendance::create([
+            'signup_id' => $signup->id,
+            'status' => $status,
+            'source' => Attendance::SOURCE_APP,
         ]);
     }
 }

@@ -1,4 +1,4 @@
-# E-Sagip API (Phase 2 & Phase 3)
+# E-Sagip API (Phase 2, Phase 3 & Phase 4)
 
 Base URL (local): `http://127.0.0.1:8000/api`
 Base URL (live): `https://e-sagip-santolan-api-1.onrender.com/api`
@@ -57,7 +57,7 @@ Error:
 
 ### Activity logging
 
-Every sign-in (`POST /api/login`, `POST /api/admin/login`) and every admin action (`approve`, `reject`, `create admin`, `update admin`, create/update/cancel/complete operation, or remove signup) writes a row to `activity_logs` with `user_id`, `action`, `module`, `details`, `ip_address`, and `created_at`. Phase 3 actions use `operation_created`, `operation_updated`, `operation_cancelled`, `operation_completed`, and `signup_removed`. Passwords and tokens are never logged.
+Every sign-in (`POST /api/login`, `POST /api/admin/login`) and every admin action (`approve`, `reject`, `create admin`, `update admin`, create/update/cancel/complete operation, remove signup, or Phase 4 attendance action) writes a row to `activity_logs` with `user_id`, `action`, `module`, `details`, `ip_address`, and `created_at`. Phase 3 actions use `operation_created`, `operation_updated`, `operation_cancelled`, `operation_completed`, and `signup_removed`. Phase 4 actions use `attendance_confirmed`, `attendance_rejected`, `attendance_manual`, and `checkin_code_regenerated` in module `Attendance`. Passwords and tokens are never logged.
 
 ### Roles, statuses, and permissions
 
@@ -106,6 +106,7 @@ Used by register, login, admin login, and `/me`.
 | 401 | Missing, wrong, or expired token | `{ "message": "Unauthenticated." }` |
 | 403 | Logged in, but not allowed | `{ "message": "You do not have access to this action." }` |
 | 404 | Route or record not found | `{ "message": "Not found." }` |
+| 409 | Business rule conflict (for example, checking in before an operation starts, a duplicate check-in, or changing a non-pending attendance record) | `{ "message": "Human-readable reason." }` |
 | 422 | Validation failed | `{ "message": "The given data was invalid.", "errors": { "email": ["The email field is required."] } }` |
 | 429 | Too many requests | `{ "message": "Too many attempts. Try again later." }` |
 | 500 | Server error | `{ "message": "Server error." }` |
@@ -145,6 +146,14 @@ Every endpoint below can return `429`. Every protected endpoint can return `401`
 | POST | `/api/operations/{id}/signup` | Approved active volunteer | Sign up and acknowledge the current safety reminder |
 | POST | `/api/operations/{id}/cancel-signup` | Approved active volunteer | Cancel own sign-up before the operation starts |
 | GET | `/api/my-tasks` | Approved active volunteer | List own active signed-up operations |
+| POST | `/api/operations/{id}/checkin` | Approved active volunteer | Check in using the operation's code |
+| POST | `/api/operations/{id}/checkout` | Approved active volunteer | Check out of an operation |
+| GET | `/api/me/attendance` | Approved active volunteer | View own attendance and confirmed hours |
+| GET | `/api/admin/attendance` | Active admin with `attendance_confirmation`, or `superadmin` | List and filter attendance records |
+| POST | `/api/attendance/{id}/confirm` | Active admin with `attendance_confirmation`, or `superadmin` | Confirm a pending attendance record |
+| POST | `/api/attendance/{id}/reject` | Active admin with `attendance_confirmation`, or `superadmin` | Reject a pending attendance record |
+| POST | `/api/operations/{id}/attendance/manual` | Active admin with `attendance_confirmation`, or `superadmin` | Create or update manual attendance |
+| POST | `/api/operations/{id}/checkin-code/regenerate` | Active admin with `operation_management`, or `superadmin` | Regenerate an operation's check-in code |
 
 ---
 
@@ -766,6 +775,8 @@ Operation object:
 }
 ```
 
+For active admins with `operation_management` and `superadmins`, operation responses also include `"checkin_code": "482910"`. The six-digit numeric string is generated when the operation is created and can be regenerated through the admin endpoint below. Volunteer responses never include `checkin_code`.
+
 #### GET /api/operations
 
 Who: approved active volunteers, active admins with `operation_management`, or `superadmin`.
@@ -908,7 +919,7 @@ Errors:
 
 #### POST /api/operations/{id}/cancel
 
-Who: active admins with `operation_management`, or `superadmin`. Sets stored status to `cancelled`, including when the operation has started, and logs `operation_cancelled` in module `operations` with the request IP. Existing sign-ups remain recorded. Volunteers cannot cancel their sign-up while the operation is cancelled; the action is available again if it is revived before `starts_at`.
+Who: active admins with `operation_management`, or `superadmin`. Sets stored status to `cancelled`, including when the operation has started, and logs `operation_cancelled` in module `operations` with the request IP. Existing sign-ups remain recorded. A completed operation cannot be cancelled. Volunteers cannot cancel their sign-up while the operation is cancelled; the action is available again if it is revived before `starts_at`.
 
 Request: no body.
 
@@ -932,11 +943,12 @@ Errors:
 | 401 | Missing, wrong, or expired token. |
 | 403 | Caller is a volunteer, disabled, or lacks `operation_management`. |
 | 404 | Operation not found. |
+| 409 | Completed operations cannot be cancelled. |
 | 429 | Too many requests. |
 
 #### POST /api/operations/{id}/complete
 
-Who: active admins with `operation_management`, or `superadmin`. Sets stored status to `completed`, including before `ends_at` or after cancellation, and logs `operation_completed` in module `operations` with the request IP.
+Who: active admins with `operation_management`, or `superadmin`. Sets stored status to `completed`, including before `ends_at`, and logs `operation_completed` in module `operations` with the request IP. A cancelled operation cannot be completed. In the same transaction, it creates an `attendance` record with `status: "absent"`, `source: "app"`, `checkin_at: null`, and `checkout_at: null` for each active signed-up volunteer who has no attendance record yet.
 
 Request: no body.
 
@@ -947,11 +959,14 @@ Success (200):
   "data": {
     "id": 7,
     "status": "completed",
-    "display_status": "completed"
+    "display_status": "completed",
+    "absent_marked_count": 4
   },
   "message": "Operation completed."
 }
 ```
+
+`absent_marked_count` is the number of attendance records created by this completion action. The existing `id`, `status`, and `display_status` fields remain unchanged.
 
 Errors:
 
@@ -960,6 +975,7 @@ Errors:
 | 401 | Missing, wrong, or expired token. |
 | 403 | Caller is a volunteer, disabled, or lacks `operation_management`. |
 | 404 | Operation not found. |
+| 409 | Cancelled operations cannot be completed. |
 | 429 | Too many requests. |
 
 #### GET /api/operations/{id}/signups
@@ -979,6 +995,10 @@ Success (200):
       "email": "juan@example.com",
       "contact_number": "09171234567",
       "address_area": "Zone 1, Sgt. de Leon St., Santolan",
+      "availability": "on_operation",
+      "skills": [
+        { "id": 1, "name": "First Aid", "category": "Medical" }
+      ],
       "status": "signed_up",
       "acknowledged_at": "2026-11-29T09:10:00+08:00",
       "reminder_version": "1.0"
@@ -1097,7 +1117,7 @@ Errors:
 
 #### GET /api/my-tasks
 
-Who: approved active volunteers only. Returns the caller's own active (`scheduled` or `ongoing`) operations with an active sign-up, using the Operation object shape. Cancelled and completed operations are omitted.
+Who: approved active volunteers only. Returns the caller's own active (`scheduled` or `ongoing`) operations with an active sign-up, using the Operation object shape. Cancelled operations are omitted. A completed operation remains visible while the caller has an active sign-up and a pending attendance record with `checkin_at` set and `checkout_at` null, so the volunteer can check out.
 
 Request: no body.
 
@@ -1118,7 +1138,338 @@ Errors:
 | 403 | Caller is an admin/superadmin, disabled, or volunteer is not approved. |
 | 429 | Too many requests. |
 
-## 4. Open questions to confirm with the team
+## 4. Phase 4: Attendance & Participation
+
+Attendance records use the ERD statuses `pending`, `confirmed`, `rejected`, and `absent`, and sources `app` or `manual`. `hours` is a derived response value, not a stored field. All check-in and check-out timestamps use the server clock and are returned in ISO 8601 format.
+
+An attendance record references one sign-up. Completing an operation creates an `absent` record only for each active signed-up volunteer who does not already have an attendance record.
+
+### POST /api/operations/{id}/checkin
+
+Who: approved, active volunteers only. The volunteer must have an active sign-up for the operation. The operation must be scheduled and have started, and the volunteer must not already have an attendance record. The submitted code must match the operation's current six-digit check-in code.
+
+Request:
+
+```json
+{
+  "code": "482910"
+}
+```
+
+Success (201):
+
+```json
+{
+  "data": {
+    "id": 15,
+    "signup_id": 22,
+    "operation_id": 7,
+    "checkin_at": "2026-12-10T08:05:00+08:00",
+    "checkout_at": null,
+    "status": "pending",
+    "source": "app"
+  },
+  "message": "Checked in successfully."
+}
+```
+
+Errors:
+
+| Code | Meaning |
+|---|---|
+| 401 | Missing, wrong, or expired token. |
+| 403 | Caller is an admin/superadmin, disabled, or volunteer is not approved. |
+| 404 | Operation not found. |
+| 409 | Volunteer is not signed up, operation has not started/is completed/is cancelled, or an attendance record already exists. |
+| 422 | Code is missing, is not six digits, or does not match the current operation code. |
+| 429 | Too many requests. |
+
+### POST /api/operations/{id}/checkout
+
+Who: approved, active volunteers only. The caller must have an attendance record with `checkin_at` set and `checkout_at` null. Checkout is blocked while the operation is cancelled; a completed operation is not blocked by this rule.
+
+Request: no body.
+
+Success (200):
+
+```json
+{
+  "data": {
+    "id": 15,
+    "signup_id": 22,
+    "operation_id": 7,
+    "checkin_at": "2026-12-10T08:05:00+08:00",
+    "checkout_at": "2026-12-10T12:35:00+08:00",
+    "status": "pending",
+    "source": "app",
+    "hours": 0
+  },
+  "message": "Checked out successfully."
+}
+```
+
+`hours` is zero until an admin confirms the record. Confirmed records use the rounded duration between `checkin_at` and `checkout_at`.
+
+Errors:
+
+| Code | Meaning |
+|---|---|
+| 401 | Missing, wrong, or expired token. |
+| 403 | Caller is an admin/superadmin, disabled, or volunteer is not approved. |
+| 404 | Operation or caller's attendance record not found. |
+| 409 | Volunteer has not checked in, has already checked out, or the operation is cancelled. |
+| 429 | Too many requests. |
+
+### GET /api/me/attendance
+
+Who: approved, active volunteers only. Returns only the authenticated volunteer's records.
+
+Request: no body.
+
+Success (200):
+
+```json
+{
+  "data": {
+    "records": [
+      {
+        "id": 15,
+        "operation_id": 7,
+        "operation_title": "Community Relief Distribution",
+        "operation_starts_at": "2026-12-10T08:00:00+08:00",
+        "checkin_at": "2026-12-10T08:05:00+08:00",
+        "checkout_at": "2026-12-10T12:35:00+08:00",
+        "status": "confirmed",
+        "source": "app",
+        "hours": 4.5
+      }
+    ],
+    "total_hours": 4.5
+  },
+  "message": "OK"
+}
+```
+
+`hours` is the duration in hours rounded to two decimal places only when the record is `confirmed` and both timestamps exist; otherwise it is `0`. `total_hours` is the sum of confirmed record hours.
+
+Errors: `401`, `403`, `429`.
+
+### GET /api/admin/attendance
+
+Who: active admins with `attendance_confirmation`, or `superadmin`. Volunteer contact details are not returned.
+
+Query parameters (all optional):
+
+| Param | Example | Meaning |
+|---|---|---|
+| `operation_id` | `7` | Filter by operation ID; the operation must exist. |
+| `status` | `pending` | `pending`, `confirmed`, `rejected`, or `absent`. |
+| `page` | `1` | Page number (default `1`). |
+
+The page size is fixed at 10. `counts` respects `operation_id` when supplied and ignores `status`, so status-filtered views can still show consistent tab counts.
+
+Success (200):
+
+```json
+{
+  "data": [
+    {
+      "id": 15,
+      "signup_id": 22,
+      "operation_id": 7,
+      "operation_title": "Community Relief Distribution",
+      "user_id": 12,
+      "volunteer_name": "Juan Dela Cruz",
+      "checkin_at": "2026-12-10T08:05:00+08:00",
+      "checkout_at": "2026-12-10T12:35:00+08:00",
+      "status": "pending",
+      "source": "app",
+      "hours": 0,
+      "confirmed_by": null,
+      "confirmed_at": null
+    }
+  ],
+  "counts": { "confirmed": 4, "pending": 3, "total": 9 },
+  "meta": { "page": 1, "per_page": 10, "total": 9, "last_page": 1 },
+  "message": "OK"
+}
+```
+
+Errors:
+
+| Code | Meaning |
+|---|---|
+| 401 | Missing, wrong, or expired token. |
+| 403 | Caller is a volunteer, disabled, or lacks `attendance_confirmation`. |
+| 422 | Invalid `operation_id`, `status`, or `page`. |
+| 429 | Too many requests. |
+
+### POST /api/attendance/{id}/confirm
+
+Who: active admins with `attendance_confirmation`, or `superadmin`. Only a `pending` attendance record can be confirmed. Sets `status` to `confirmed`, `confirmed_by` to the admin ID, and `confirmed_at` to the current server time. Logs `attendance_confirmed` in module `Attendance`.
+
+Request: no body.
+
+Success (200):
+
+```json
+{
+  "data": {
+    "id": 15,
+    "signup_id": 22,
+    "operation_id": 7,
+    "operation_title": "Community Relief Distribution",
+    "user_id": 12,
+    "volunteer_name": "Juan Dela Cruz",
+    "checkin_at": "2026-12-10T08:05:00+08:00",
+    "checkout_at": "2026-12-10T12:35:00+08:00",
+    "status": "confirmed",
+    "source": "app",
+    "hours": 4.5,
+    "confirmed_by": 2,
+    "confirmed_at": "2026-12-10T12:40:00+08:00"
+  },
+  "message": "Attendance confirmed."
+}
+```
+
+Errors:
+
+| Code | Meaning |
+|---|---|
+| 401 | Missing, wrong, or expired token. |
+| 403 | Caller is a volunteer, disabled, or lacks `attendance_confirmation`. |
+| 404 | Attendance record not found. |
+| 409 | Attendance record is not `pending`. |
+| 429 | Too many requests. |
+
+### POST /api/attendance/{id}/reject
+
+Who: active admins with `attendance_confirmation`, or `superadmin`. Only a `pending` attendance record can be rejected. Sets `status` to `rejected` and logs `attendance_rejected` in module `Attendance`.
+
+Request: no body.
+
+Success (200):
+
+```json
+{
+  "data": {
+    "id": 15,
+    "signup_id": 22,
+    "operation_id": 7,
+    "operation_title": "Community Relief Distribution",
+    "user_id": 12,
+    "volunteer_name": "Juan Dela Cruz",
+    "checkin_at": "2026-12-10T08:05:00+08:00",
+    "checkout_at": "2026-12-10T12:35:00+08:00",
+    "status": "rejected",
+    "source": "app",
+    "hours": 0,
+    "confirmed_by": null,
+    "confirmed_at": null
+  },
+  "message": "Attendance rejected."
+}
+```
+
+Errors:
+
+| Code | Meaning |
+|---|---|
+| 401 | Missing, wrong, or expired token. |
+| 403 | Caller is a volunteer, disabled, or lacks `attendance_confirmation`. |
+| 404 | Attendance record not found. |
+| 409 | Attendance record is not `pending`. |
+| 429 | Too many requests. |
+
+### POST /api/operations/{id}/attendance/manual
+
+Who: active admins with `attendance_confirmation`, or `superadmin`. The volunteer must have an active sign-up for the operation, and the operation must not be cancelled. Creates or updates that sign-up's attendance record with `source: "manual"`, `status: "confirmed"`, `confirmed_by` set to the admin ID, and `confirmed_at` set to the current server time. Logs `attendance_manual` in module `Attendance`.
+
+Request:
+
+```json
+{
+  "user_id": 12,
+  "checkin_at": "2026-12-10T08:00:00+08:00",
+  "checkout_at": "2026-12-10T12:00:00+08:00"
+}
+```
+
+`checkout_at` must be later than `checkin_at`.
+
+Success (200 when updating, 201 when creating):
+
+```json
+{
+  "data": {
+    "id": 15,
+    "signup_id": 22,
+    "operation_id": 7,
+    "operation_title": "Community Relief Distribution",
+    "user_id": 12,
+    "volunteer_name": "Juan Dela Cruz",
+    "checkin_at": "2026-12-10T08:00:00+08:00",
+    "checkout_at": "2026-12-10T12:00:00+08:00",
+    "status": "confirmed",
+    "source": "manual",
+    "hours": 4,
+    "confirmed_by": 2,
+    "confirmed_at": "2026-12-10T12:05:00+08:00"
+  },
+  "message": "Manual attendance recorded."
+}
+```
+
+Errors:
+
+| Code | Meaning |
+|---|---|
+| 401 | Missing, wrong, or expired token. |
+| 403 | Caller is a volunteer, disabled, or lacks `attendance_confirmation`. |
+| 404 | Operation not found. |
+| 409 | Volunteer has no active sign-up for this operation, or manual attendance cannot be recorded for a cancelled operation. |
+| 422 | Missing or invalid fields, or `checkout_at` is not after `checkin_at`. |
+| 429 | Too many requests. |
+
+### POST /api/operations/{id}/checkin-code/regenerate
+
+Who: active admins with `operation_management`, or `superadmin`. Generates and saves a new random six-digit numeric string (`000000`–`999999`) and logs `checkin_code_regenerated` in module `Attendance`. Completed or cancelled operations cannot have their code regenerated.
+
+Request: no body.
+
+Success (200):
+
+```json
+{
+  "data": {
+    "operation_id": 7,
+    "checkin_code": "739204"
+  },
+  "message": "Check-in code regenerated."
+}
+```
+
+Errors:
+
+| Code | Meaning |
+|---|---|
+| 401 | Missing, wrong, or expired token. |
+| 403 | Caller is a volunteer, disabled, or lacks `operation_management`. |
+| 404 | Operation not found. |
+| 409 | Check-in code can only be regenerated for scheduled operations. |
+| 429 | Too many requests. |
+
+### Phase 4 assumptions to confirm
+
+1. Should checkout remain allowed after an admin completes an operation when the volunteer already checked in, or should completion also block checkout?
+2. Should hours be rounded to two decimal places, and should pending records return `hours: 0` until confirmed? This contract currently uses both defaults.
+3. Can an admin confirm a pending record before checkout, resulting in zero hours, or must `checkout_at` be present first? This contract currently allows confirmation of any pending record.
+4. Should manual attendance overwrite an existing `absent` or `rejected` record for a signed-up volunteer? This contract currently allows updating the existing record.
+
+## 5. Open questions to confirm with the team
+
+### Phase 2
 
 1. Should rejected volunteers be allowed to re-register with the same email, or stay blocked unless an admin intervenes?
 2. Should `GET /api/volunteers` also be readable by an admin with `reports_exports` (read-only), or strictly `volunteer_approvals` + `superadmin`?

@@ -1,7 +1,7 @@
 {
   "info": {
-    "name": "E-Sagip API (Phase 2 & Phase 3)",
-    "description": "Phase 2 and Phase 3 REST API collection for E-Sagip (Barangay Santolan), divided into Mobile App and Web Admin Portal folders. Overlapping endpoints are labeled (mobile and web). Uses {{base_url}} and {{token}} variables with dummy data from docs/api.md.",
+    "name": "E-Sagip API (Phase 2, Phase 3 & Phase 4)",
+    "description": "Phase 2, Phase 3, and Phase 4 REST API collection for E-Sagip (Barangay Santolan), divided into Mobile App and Web Admin Portal folders. Overlapping endpoints are labeled (mobile and web). Uses {{base_url}} and {{token}} variables with dummy data from docs/api.md.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "item": [
@@ -317,7 +317,7 @@
                 { "key": "per_page", "value": "15" }
               ]
             },
-            "description": "Approved active volunteers see scheduled and ongoing operations; authorized admins see all states."
+            "description": "Approved active volunteers see scheduled and ongoing operations and never receive checkin_code; authorized admins see all states and receive the code."
           },
           "response": []
         },
@@ -351,7 +351,7 @@
                 "7"
               ]
             },
-            "description": "Approved active volunteers and authorized admins can view operation details and the safety reminder."
+            "description": "Approved active volunteers and authorized admins can view operation details and the safety reminder. Only authorized admins receive checkin_code."
           },
           "response": []
         },
@@ -463,6 +463,118 @@
               ]
             },
             "description": "Returns the authenticated volunteer's own scheduled and ongoing operations with active sign-ups."
+          },
+          "response": []
+        },
+        {
+          "name": "Check In to Operation",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"482910\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/operations/7/checkin",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "operations",
+                "7",
+                "checkin"
+              ]
+            },
+            "description": "Approved active volunteers can check in after an operation starts using its current six-digit code. Volunteer responses never include the code."
+          },
+          "response": []
+        },
+        {
+          "name": "Check Out of Operation",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/operations/7/checkout",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "operations",
+                "7",
+                "checkout"
+              ]
+            },
+            "description": "Approved active volunteers can check out after checking in, unless the operation is cancelled."
+          },
+          "response": []
+        },
+        {
+          "name": "Get My Attendance",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/me/attendance",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "me",
+                "attendance"
+              ]
+            },
+            "description": "Returns only the authenticated approved volunteer's attendance records and confirmed hours."
           },
           "response": []
         }
@@ -1067,7 +1179,7 @@
                 { "key": "per_page", "value": "15" }
               ]
             },
-            "description": "Active admins with operation_management and superadmins can list and filter operations in all states."
+            "description": "Active admins with operation_management and superadmins can list and filter operations in all states. Admin results include checkin_code."
           },
           "response": []
         },
@@ -1101,7 +1213,7 @@
                 "7"
               ]
             },
-            "description": "Active admins with operation_management and superadmins can view operation details."
+            "description": "Active admins with operation_management and superadmins can view operation details, including checkin_code."
           },
           "response": []
         },
@@ -1142,7 +1254,7 @@
                 "operations"
               ]
             },
-            "description": "Active admins with operation_management and superadmins can create an operation. Writes an activity log entry."
+            "description": "Active admins with operation_management and superadmins can create an operation. The response includes its generated checkin_code and writes an activity log entry."
           },
           "response": []
         },
@@ -1184,7 +1296,7 @@
                 "7"
               ]
             },
-            "description": "Updates operation details. Set status to scheduled in the body to revive a cancelled operation."
+            "description": "Updates operation details and returns checkin_code to authorized admins. Set status to scheduled in the body to revive a cancelled operation."
           },
           "response": []
         },
@@ -1254,7 +1366,7 @@
                 "complete"
               ]
             },
-            "description": "Sets operation status to completed and records the admin action with IP address."
+            "description": "Sets operation status to completed, creates missing absent attendance records, includes absent_marked_count in the response, and records the admin action with IP address."
           },
           "response": []
         },
@@ -1330,6 +1442,195 @@
               ]
             },
             "description": "Removes the volunteer's sign-up before the operation starts, freeing the slot and recording the admin action with IP address."
+          },
+          "response": []
+        },
+        {
+          "name": "List Attendance",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/admin/attendance?operation_id=7&status=pending&page=1",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "admin",
+                "attendance"
+              ],
+              "query": [
+                { "key": "operation_id", "value": "7" },
+                { "key": "status", "value": "pending" },
+                { "key": "page", "value": "1" }
+              ]
+            },
+            "description": "Active admins with attendance_confirmation and superadmins can filter attendance records. Contact details are not returned."
+          },
+          "response": []
+        },
+        {
+          "name": "Confirm Attendance",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/attendance/15/confirm",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "attendance",
+                "15",
+                "confirm"
+              ]
+            },
+            "description": "Confirms a pending attendance record. Requires attendance_confirmation or superadmin access and logs the admin action."
+          },
+          "response": []
+        },
+        {
+          "name": "Reject Attendance",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/attendance/15/reject",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "attendance",
+                "15",
+                "reject"
+              ]
+            },
+            "description": "Rejects a pending attendance record. Requires attendance_confirmation or superadmin access and logs the admin action."
+          },
+          "response": []
+        },
+        {
+          "name": "Record Manual Attendance",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"user_id\": 12,\n  \"checkin_at\": \"2026-12-10T08:00:00+08:00\",\n  \"checkout_at\": \"2026-12-10T12:00:00+08:00\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/operations/7/attendance/manual",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "operations",
+                "7",
+                "attendance",
+                "manual"
+              ]
+            },
+            "description": "Creates or updates a signed-up volunteer's attendance. Requires attendance_confirmation or superadmin access and logs the admin action."
+          },
+          "response": []
+        },
+        {
+          "name": "Regenerate Operation Check-In Code",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/operations/7/checkin-code/regenerate",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "operations",
+                "7",
+                "checkin-code",
+                "regenerate"
+              ]
+            },
+            "description": "Generates a new six-digit operation code. Requires operation_management or superadmin access; completed and cancelled operations are rejected."
           },
           "response": []
         }

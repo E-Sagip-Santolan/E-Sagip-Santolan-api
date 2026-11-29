@@ -44,11 +44,11 @@ Clients: a Flutter Android app and a Next.js admin portal. Database: PostgreSQL
 ## Git
 - Work on a feature branch, never on main. main is protected and needs a pull request.
 
-## Current Phase 3 scope
-Operation and sign-up database foundations, operation models and relationships, approved-volunteer and operations-view access middleware, and local/staging operation seed data.
+## Current Phase 4 scope
+Attendance database foundations and models, operation check-in codes, volunteer check-in/check-out and own attendance history, admin attendance review and manual records, and attendance access middleware.
 
-## Out of scope for Phase 3
-Attendance, community, reports, dashboard, settings and the chatbot.
+## Out of scope for Phase 4
+Community information, reports, dashboard, settings and the chatbot.
 <laravel-boost-guidelines>
 # Laravel Application
 

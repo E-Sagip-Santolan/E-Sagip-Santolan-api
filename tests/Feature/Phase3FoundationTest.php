@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\AdminPermission;
+use App\Models\Attendance;
 use App\Models\Operation;
 use App\Models\SafetyAcknowledgment;
 use App\Models\Signup;
@@ -105,6 +106,57 @@ class Phase3FoundationTest extends TestCase
         $this->assertSame(Operation::STATUS_CANCELLED, $operation->displayStatus());
 
         Carbon::setTestNow();
+    }
+
+    public function test_attendance_model_relations_and_hours_follow_review_status_and_timestamps(): void
+    {
+        $operation = $this->createOperation();
+        $volunteer = $this->createVolunteer();
+        $reviewer = User::factory()->create([
+            'role' => User::ROLE_ADMIN,
+            'status' => User::STATUS_APPROVED,
+        ]);
+        $signup = $operation->signups()->create([
+            'user_id' => $volunteer->id,
+            'status' => Signup::STATUS_SIGNED_UP,
+            'created_at' => now(),
+        ]);
+        $attendance = Attendance::create([
+            'signup_id' => $signup->id,
+            'checkin_at' => Carbon::parse('2026-12-01 08:00:00'),
+            'checkout_at' => Carbon::parse('2026-12-01 12:30:00'),
+            'status' => Attendance::STATUS_PENDING,
+            'source' => Attendance::SOURCE_APP,
+            'confirmed_by' => $reviewer->id,
+            'confirmed_at' => now(),
+        ]);
+
+        $this->assertSame('attendance', $attendance->getTable());
+        $this->assertSame($signup->id, $attendance->signup->id);
+        $this->assertSame($volunteer->id, $attendance->volunteer->id);
+        $this->assertSame($operation->id, $attendance->operation->id);
+        $this->assertSame($reviewer->id, $attendance->confirmedBy->id);
+        $this->assertSame($attendance->id, $signup->attendance->id);
+        $this->assertSame($attendance->id, $operation->attendance->first()->id);
+        $this->assertSame(0.0, $attendance->hours());
+
+        $attendance->status = Attendance::STATUS_CONFIRMED;
+        $this->assertSame(4.5, $attendance->hours());
+
+        $attendance->checkout_at = Carbon::parse('2026-12-01 07:59:59');
+        $this->assertSame(0.0, $attendance->hours());
+
+        $attendance->checkout_at = null;
+        $this->assertSame(0.0, $attendance->hours());
+
+        $attendance->checkout_at = Carbon::parse('2026-12-01 12:30:00');
+        $attendance->checkin_at = null;
+        $this->assertSame(0.0, $attendance->hours());
+    }
+
+    public function test_operation_checkin_code_generator_returns_six_numeric_digits(): void
+    {
+        $this->assertMatchesRegularExpression('/^[0-9]{6}$/', Operation::generateCheckinCode());
     }
 
     public function test_safety_reminder_version_increments_its_minor_number(): void
