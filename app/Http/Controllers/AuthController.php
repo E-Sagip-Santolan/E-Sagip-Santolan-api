@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Requests\CheckEmailRequest;
 use App\Http\Requests\LoginRequest;
 use App\Http\Requests\RegisterRequest;
 use App\Http\Resources\UserResource;
@@ -15,6 +16,26 @@ use Illuminate\Support\Facades\Hash;
 
 class AuthController extends Controller
 {
+    /**
+     * Check whether an email address is available during registration step 1.
+     */
+    public function checkEmail(CheckEmailRequest $request): JsonResponse
+    {
+        $email = $request->validated('email');
+
+        // Case-insensitive lookup so mixed-case duplicates are caught early.
+        $exists = User::query()
+            ->whereRaw('LOWER(email) = ?', [$email])
+            ->exists();
+
+        return response()->json([
+            'data' => [
+                'available' => ! $exists,
+            ],
+            'message' => $exists ? 'This email is already used.' : 'Email is available.',
+        ], 200);
+    }
+
     /**
      * Register a new volunteer with status "pending" and return a Sanctum token.
      */

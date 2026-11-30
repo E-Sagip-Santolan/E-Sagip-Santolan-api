@@ -38,6 +38,11 @@ class AppServiceProvider extends ServiceProvider
             return Limit::perMinute(5)->by((string) $request->ip());
         });
 
+        // Limit email availability checks to 10 per minute per IP to deter account enumeration.
+        RateLimiter::for('check-email', function (Request $request) {
+            return Limit::perMinute(10)->by((string) $request->ip());
+        });
+
         // General API rate limit for authenticated requests.
         RateLimiter::for('api', function (Request $request) {
             return Limit::perMinute(60)->by($request->user()?->id ?: $request->ip());
