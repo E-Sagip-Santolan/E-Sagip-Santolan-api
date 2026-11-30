@@ -20,8 +20,9 @@ The free Render server sleeps when idle. The first request can take about a minu
 - Done: repository, Laravel project, Dockerfile, deployment to Render, `GET /api/health`, JSON error format, CORS, and `docs/api.md`.
 - Done: Phase 2 accounts, roles, approval, profile, skills, and admin endpoints.
 - Done: Phase 3 operation and volunteer sign-up backend endpoints, foundations, and contract.
-- Current: Phase 4 attendance and participation API contract, documented in `docs/api.md` and the Postman collection.
-- Next: implement the Phase 4 attendance database foundations and endpoints.
+- Done: Phase 4 attendance and participation database foundations, models, endpoints, and contract.
+- Current: Phase 5 dashboard, reports, activity logs, and community information API contract.
+- Next: implement the Phase 5 dashboard, reports, activity logs, and community information endpoints.
 
 ## Environment settings (names only, never values)
 
@@ -50,13 +51,13 @@ The mobile app is not affected by CORS, because CORS only applies to browsers.
 - Admin permissions are checked on the server with middleware or policies, never only in the frontend.
 - The RBAC screen has four fixed presets: Super Administrator, Operations Manager, Content Officer and Auditor. The permission lists are in `docs/api.md`.
 
-## Current Phase 4 scope
+## Current Phase 5 scope
 
-Attendance database foundations and models, operation check-in codes, volunteer check-in/check-out and own attendance history, admin attendance review and manual records, activity logging, and the Phase 4 API contract.
+Dashboard metrics, operations reports and CSV exports, activity-log listing and export, Community information publishing and management, and volunteer access to published Community information.
 
-## Out of scope for Phase 4
+## Out of scope for Phase 5
 
-Community information, reports, the dashboard, settings, and the chatbot.
+The AI chatbot (E-Sagip Guide) only.
 
 ## Team
 

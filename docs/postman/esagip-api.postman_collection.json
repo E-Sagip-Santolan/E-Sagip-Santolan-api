@@ -1,7 +1,7 @@
 {
   "info": {
-    "name": "E-Sagip API (Phase 2, Phase 3 & Phase 4)",
-    "description": "Phase 2, Phase 3, and Phase 4 REST API collection for E-Sagip (Barangay Santolan), divided into Mobile App and Web Admin Portal folders. Overlapping endpoints are labeled (mobile and web). Uses {{base_url}} and {{token}} variables with dummy data from docs/api.md.",
+    "name": "E-Sagip API (Phase 2 – Phase 5)",
+    "description": "Phase 2 through Phase 5 REST API collection for E-Sagip (Barangay Santolan), divided into Mobile App and Web Admin Portal folders. Uses {{base_url}} and {{token}} variables with dummy data from docs/api.md.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "item": [
@@ -609,6 +609,78 @@
             "description": "Returns only the authenticated approved volunteer's attendance records and confirmed hours."
           },
           "response": []
+          },
+          {
+            "name": "List Published Community Items",
+            "request": {
+              "auth": {
+                "type": "bearer",
+                "bearer": [
+                  { "key": "token", "value": "{{token}}", "type": "string" }
+                ]
+              },
+              "method": "GET",
+              "header": [
+                { "key": "Accept", "value": "application/json" }
+              ],
+              "url": "{{base_url}}/community?type=announcement",
+              "description": "Approved active volunteers only. Returns published Community items, newest first; type is optional."
+            },
+            "response": []
+          },
+          {
+            "name": "List Evacuation Centers (mobile)",
+            "request": {
+              "auth": {
+                "type": "bearer",
+                "bearer": [
+                  { "key": "token", "value": "{{token}}", "type": "string" }
+                ]
+              },
+              "method": "GET",
+              "header": [
+                { "key": "Accept", "value": "application/json" }
+              ],
+              "url": "{{base_url}}/evacuation-centers",
+              "description": "Approved active volunteers only. Lists evacuation centers."
+            },
+            "response": []
+          },
+          {
+            "name": "List Emergency Contacts (mobile)",
+            "request": {
+              "auth": {
+                "type": "bearer",
+                "bearer": [
+                  { "key": "token", "value": "{{token}}", "type": "string" }
+                ]
+              },
+              "method": "GET",
+              "header": [
+                { "key": "Accept", "value": "application/json" }
+              ],
+              "url": "{{base_url}}/emergency-contacts",
+              "description": "Approved active volunteers only. Lists emergency contacts."
+            },
+            "response": []
+          },
+          {
+            "name": "List Preparedness Tips (mobile)",
+            "request": {
+              "auth": {
+                "type": "bearer",
+                "bearer": [
+                  { "key": "token", "value": "{{token}}", "type": "string" }
+                ]
+              },
+              "method": "GET",
+              "header": [
+                { "key": "Accept", "value": "application/json" }
+              ],
+              "url": "{{base_url}}/preparedness-tips",
+              "description": "Approved active volunteers only. Lists preparedness tips."
+            },
+            "response": []
         }
       ]
     },
@@ -1665,6 +1737,394 @@
             "description": "Generates a new six-digit operation code. Requires operation_management or superadmin access; completed and cancelled operations are rejected."
           },
           "response": []
+        },
+        {
+          "name": "Phase 5 Dashboard, Reports & Activity Logs",
+          "item": [
+            {
+              "name": "Admin Dashboard",
+              "request": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }]
+                },
+                "method": "GET",
+                "header": [{ "key": "Accept", "value": "application/json" }],
+                "url": "{{base_url}}/admin/dashboard",
+                "description": "Active admin or superadmin. Returns dashboard counts, queues, operations status, and latest published alert."
+              },
+              "response": []
+            },
+            {
+              "name": "Operations Report",
+              "request": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }]
+                },
+                "method": "GET",
+                "header": [{ "key": "Accept", "value": "application/json" }],
+                "url": "{{base_url}}/admin/reports/operations",
+                "description": "Requires reports_exports or superadmin access."
+              },
+              "response": []
+            },
+            {
+              "name": "Download Volunteer Roster CSV",
+              "request": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }]
+                },
+                "method": "GET",
+                "header": [{ "key": "Accept", "value": "text/csv" }],
+                "url": "{{base_url}}/admin/reports/roster.csv",
+                "description": "Requires reports_exports or superadmin access. Downloads volunteer-roster.csv and records a report export."
+              },
+              "response": []
+            },
+            {
+              "name": "Download Operations Report CSV",
+              "request": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }]
+                },
+                "method": "GET",
+                "header": [{ "key": "Accept", "value": "text/csv" }],
+                "url": "{{base_url}}/admin/reports/operations.csv",
+                "description": "Requires reports_exports or superadmin access. Downloads operations-report.csv and records a report export."
+              },
+              "response": []
+            },
+            {
+              "name": "List Activity Logs",
+              "request": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }]
+                },
+                "method": "GET",
+                "header": [{ "key": "Accept", "value": "application/json" }],
+                "url": "{{base_url}}/admin/activity-logs?module=operations&search=created&date_from=2026-11-01&date_to=2026-11-30&year=2026&page=1",
+                "description": "Requires activity_logs or superadmin access. Supports module, search, date_from, date_to, year, and page filters."
+              },
+              "response": []
+            },
+            {
+              "name": "Download Activity Logs CSV",
+              "request": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }]
+                },
+                "method": "GET",
+                "header": [{ "key": "Accept", "value": "text/csv" }],
+                "url": "{{base_url}}/admin/activity-logs.csv?module=operations&search=created&date_from=2026-11-01&date_to=2026-11-30&year=2026",
+                "description": "Requires activity_logs or superadmin access. Downloads filtered activity-logs.csv and records a report export."
+              },
+              "response": []
+            }
+          ]
+        },
+        {
+          "name": "Phase 5 Community Information",
+          "item": [
+            {
+              "name": "List Community Items (admin)",
+              "request": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }]
+                },
+                "method": "GET",
+                "header": [{ "key": "Accept", "value": "application/json" }],
+                "url": "{{base_url}}/admin/community-items?type=announcement&status=draft&page=1",
+                "description": "Requires community_publishing or superadmin access. Returns 10 items per page."
+              },
+              "response": []
+            },
+            {
+              "name": "Create Community Item",
+              "request": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }]
+                },
+                "method": "POST",
+                "header": [
+                  { "key": "Accept", "value": "application/json" },
+                  { "key": "Content-Type", "value": "application/json" }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"type\": \"announcement\",\n  \"title\": \"Community clean-up\",\n  \"body\": \"Join the community clean-up this Saturday.\"\n}"
+                },
+                "url": "{{base_url}}/admin/community-items",
+                "description": "Requires community_publishing or superadmin access. Creates a draft item."
+              },
+              "response": []
+            },
+            {
+              "name": "Update Community Item",
+              "request": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }]
+                },
+                "method": "PUT",
+                "header": [
+                  { "key": "Accept", "value": "application/json" },
+                  { "key": "Content-Type", "value": "application/json" }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"title\": \"Community clean-up schedule\",\n  \"body\": \"The clean-up starts at 8:00 AM this Saturday.\"\n}"
+                },
+                "url": "{{base_url}}/admin/community-items/4",
+                "description": "Requires community_publishing or superadmin access. Archived items cannot be edited."
+              },
+              "response": []
+            },
+            {
+              "name": "Publish Community Item",
+              "request": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }]
+                },
+                "method": "POST",
+                "header": [{ "key": "Accept", "value": "application/json" }],
+                "url": "{{base_url}}/admin/community-items/4/publish",
+                "description": "Requires community_publishing or superadmin access. Publishes the item and records published_by and published_at."
+              },
+              "response": []
+            },
+            {
+              "name": "Archive Community Item",
+              "request": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }]
+                },
+                "method": "POST",
+                "header": [{ "key": "Accept", "value": "application/json" }],
+                "url": "{{base_url}}/admin/community-items/4/archive",
+                "description": "Requires community_publishing or superadmin access. Archives the item."
+              },
+              "response": []
+            },
+            {
+              "name": "List Evacuation Centers (admin)",
+              "request": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }]
+                },
+                "method": "GET",
+                "header": [{ "key": "Accept", "value": "application/json" }],
+                "url": "{{base_url}}/admin/evacuation-centers",
+                "description": "Requires community_publishing or superadmin access."
+              },
+              "response": []
+            },
+            {
+              "name": "Create Evacuation Center",
+              "request": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }]
+                },
+                "method": "POST",
+                "header": [
+                  { "key": "Accept", "value": "application/json" },
+                  { "key": "Content-Type", "value": "application/json" }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"name\": \"Santolan Multi-Purpose Hall\",\n  \"address\": \"Santolan, Pasig City\",\n  \"notes\": \"Bring valid identification.\"\n}"
+                },
+                "url": "{{base_url}}/admin/evacuation-centers",
+                "description": "Requires community_publishing or superadmin access."
+              },
+              "response": []
+            },
+            {
+              "name": "Update Evacuation Center",
+              "request": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }]
+                },
+                "method": "PUT",
+                "header": [
+                  { "key": "Accept", "value": "application/json" },
+                  { "key": "Content-Type", "value": "application/json" }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"notes\": \"Updated opening hours: 8:00 AM to 5:00 PM.\"\n}"
+                },
+                "url": "{{base_url}}/admin/evacuation-centers/1",
+                "description": "Requires community_publishing or superadmin access."
+              },
+              "response": []
+            },
+            {
+              "name": "Delete Evacuation Center",
+              "request": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }]
+                },
+                "method": "DELETE",
+                "header": [{ "key": "Accept", "value": "application/json" }],
+                "url": "{{base_url}}/admin/evacuation-centers/1",
+                "description": "Requires community_publishing or superadmin access."
+              },
+              "response": []
+            },
+            {
+              "name": "List Emergency Contacts (admin)",
+              "request": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }]
+                },
+                "method": "GET",
+                "header": [{ "key": "Accept", "value": "application/json" }],
+                "url": "{{base_url}}/admin/emergency-contacts",
+                "description": "Requires community_publishing or superadmin access."
+              },
+              "response": []
+            },
+            {
+              "name": "Create Emergency Contact",
+              "request": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }]
+                },
+                "method": "POST",
+                "header": [
+                  { "key": "Accept", "value": "application/json" },
+                  { "key": "Content-Type", "value": "application/json" }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"name\": \"Barangay Emergency Hotline\",\n  \"phone_number\": \"02-8643-1234\",\n  \"category\": \"Emergency\"\n}"
+                },
+                "url": "{{base_url}}/admin/emergency-contacts",
+                "description": "Requires community_publishing or superadmin access."
+              },
+              "response": []
+            },
+            {
+              "name": "Update Emergency Contact",
+              "request": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }]
+                },
+                "method": "PUT",
+                "header": [
+                  { "key": "Accept", "value": "application/json" },
+                  { "key": "Content-Type", "value": "application/json" }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"phone_number\": \"02-8643-5678\"\n}"
+                },
+                "url": "{{base_url}}/admin/emergency-contacts/1",
+                "description": "Requires community_publishing or superadmin access."
+              },
+              "response": []
+            },
+            {
+              "name": "Delete Emergency Contact",
+              "request": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }]
+                },
+                "method": "DELETE",
+                "header": [{ "key": "Accept", "value": "application/json" }],
+                "url": "{{base_url}}/admin/emergency-contacts/1",
+                "description": "Requires community_publishing or superadmin access."
+              },
+              "response": []
+            },
+            {
+              "name": "List Preparedness Tips (admin)",
+              "request": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }]
+                },
+                "method": "GET",
+                "header": [{ "key": "Accept", "value": "application/json" }],
+                "url": "{{base_url}}/admin/preparedness-tips",
+                "description": "Requires community_publishing or superadmin access."
+              },
+              "response": []
+            },
+            {
+              "name": "Create Preparedness Tip",
+              "request": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }]
+                },
+                "method": "POST",
+                "header": [
+                  { "key": "Accept", "value": "application/json" },
+                  { "key": "Content-Type", "value": "application/json" }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"title\": \"Prepare an emergency kit\",\n  \"body\": \"Keep water, food, a flashlight, and first-aid supplies ready.\",\n  \"source\": \"BDRRMC\"\n}"
+                },
+                "url": "{{base_url}}/admin/preparedness-tips",
+                "description": "Requires community_publishing or superadmin access."
+              },
+              "response": []
+            },
+            {
+              "name": "Update Preparedness Tip",
+              "request": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }]
+                },
+                "method": "PUT",
+                "header": [
+                  { "key": "Accept", "value": "application/json" },
+                  { "key": "Content-Type", "value": "application/json" }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"source\": \"Barangay BDRRMC\"\n}"
+                },
+                "url": "{{base_url}}/admin/preparedness-tips/1",
+                "description": "Requires community_publishing or superadmin access."
+              },
+              "response": []
+            },
+            {
+              "name": "Delete Preparedness Tip",
+              "request": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }]
+                },
+                "method": "DELETE",
+                "header": [{ "key": "Accept", "value": "application/json" }],
+                "url": "{{base_url}}/admin/preparedness-tips/1",
+                "description": "Requires community_publishing or superadmin access."
+              },
+              "response": []
+            }
+          ]
         }
       ]
     }
