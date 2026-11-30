@@ -54,7 +54,8 @@ class RegisterRequest extends FormRequest
             'password' => ['required', 'confirmed', Password::defaults()],
             'contact_number' => ['required', 'string', 'max:50'],
             'address_area' => ['required', 'string', 'max:255'],
-            'birthdate' => ['required', 'date', 'before_or_equal:'.now()->subYears(18)->toDateString()],
+            // Use Asia/Manila so residents turning 18 today are accepted even when UTC is still yesterday.
+            'birthdate' => ['required', 'date', 'before_or_equal:'.now('Asia/Manila')->subYears(18)->toDateString()],
             'is_resident' => ['required', 'boolean', 'accepted'],
             'availability' => ['sometimes', 'string', Rule::in(VolunteerProfile::AVAILABILITIES)],
             'training' => ['nullable', 'string', 'max:1000'],

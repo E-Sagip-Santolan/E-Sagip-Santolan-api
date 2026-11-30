@@ -22,6 +22,9 @@ Route::get('/skills', [SkillController::class, 'index'])
 Route::post('/register', [AuthController::class, 'register'])
     ->middleware('throttle:register');
 
+Route::post('/register/check-email', [AuthController::class, 'checkEmail'])
+    ->middleware('throttle:check-email');
+
 Route::post('/login', [AuthController::class, 'login'])
     ->middleware('throttle:login');
 

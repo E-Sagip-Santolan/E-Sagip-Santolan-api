@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Skill;
 use App\Models\User;
+use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Hash;
@@ -141,6 +142,59 @@ class RegisterTest extends TestCase
         ]), ['Accept' => 'application/json'])
             ->assertStatus(422)
             ->assertJsonValidationErrors(['valid_id']);
+    }
+
+    public function test_register_uses_manila_date_for_18th_birthday_cutoff(): void
+    {
+        // 2026-11-29 23:51:35 UTC is already 2026-11-30 07:51:35 in Asia/Manila.
+        Carbon::setTestNow(Carbon::parse('2026-11-29T23:51:35Z'));
+
+        try {
+            $this->post('/api/register', $this->validPayload([
+                'email' => 'turns18today@example.com',
+                'birthdate' => '2008-11-30',
+            ]), ['Accept' => 'application/json'])
+                ->assertStatus(201);
+
+            $this->post('/api/register', $this->validPayload([
+                'email' => 'turns18tomorrow@example.com',
+                'birthdate' => '2008-12-01',
+            ]), ['Accept' => 'application/json'])
+                ->assertStatus(422)
+                ->assertJsonPath('errors.birthdate.0', 'You must be 18 or older.');
+        } finally {
+            Carbon::setTestNow();
+        }
+    }
+
+    public function test_check_email_reports_availability_validates_and_rate_limits(): void
+    {
+        User::factory()->create(['email' => 'existing@example.com']);
+
+        $this->postJson('/api/register/check-email', ['email' => 'available@example.com'])
+            ->assertOk()
+            ->assertJsonPath('data.available', true)
+            ->assertJsonPath('message', 'Email is available.');
+
+        // Case-insensitive match catches uppercase/whitespace variants.
+        $this->postJson('/api/register/check-email', ['email' => '  EXISTING@example.com  '])
+            ->assertOk()
+            ->assertJsonPath('data.available', false)
+            ->assertJsonPath('message', 'This email is already used.');
+
+        $this->postJson('/api/register/check-email', ['email' => 'not-an-email'])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['email']);
+
+        // 3 attempts already used above; 7 more reach the 10/min limit, 11th returns 429.
+        for ($i = 0; $i < 7; $i++) {
+            $this->postJson('/api/register/check-email', ['email' => "probe{$i}@example.com"])
+                ->assertOk();
+        }
+
+        $this->postJson('/api/register/check-email', ['email' => 'probe11@example.com'])
+            ->assertStatus(429)
+            ->assertJsonPath('message', 'Too many attempts. Try again later.');
     }
 
     public function test_register_is_rate_limited_after_five_attempts(): void

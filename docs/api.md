@@ -122,6 +122,7 @@ Every endpoint below can return `429`. Every protected endpoint can return `401`
 | GET | `/api/health` | Public | API health check |
 | GET | `/api/skills` | Public | List available skills (used on registration and profile) |
 | POST | `/api/register` | Public | Volunteer sign-up (starts as `pending`) |
+| POST | `/api/register/check-email` | Public | Check if an email is available before finishing registration (rate-limited) |
 | POST | `/api/login` | Public | Volunteer login (mobile) — logs sign-in with IP |
 | POST | `/api/admin/login` | Public | Admin and superadmin login (web) — logs sign-in with IP |
 | POST | `/api/logout` | Any logged-in user | Revoke the current Sanctum token |
@@ -192,6 +193,49 @@ Success (200):
 ```
 
 Errors: `429`.
+
+---
+
+### POST /api/register/check-email
+
+Who: public (rate-limited to 10 requests per minute per IP). Checks whether an email address is still available so the mobile app can warn the volunteer on Step 1 before they upload an ID or fill out the rest of the form.
+
+Request:
+
+```json
+{
+  "email": "juan@example.com"
+}
+```
+
+Success (200 — available):
+
+```json
+{
+  "data": {
+    "available": true
+  },
+  "message": "Email is available."
+}
+```
+
+Success (200 — already used):
+
+```json
+{
+  "data": {
+    "available": false
+  },
+  "message": "This email is already used."
+}
+```
+
+Errors:
+
+| Code | Meaning |
+|---|---|
+| 422 | Missing or invalid email format. |
+| 429 | Too many requests (10 per minute per IP). |
 
 ---
 
