@@ -56,6 +56,38 @@
           "response": []
         },
         {
+          "name": "Check Email Availability",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"juan@example.com\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/register/check-email",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "register",
+                "check-email"
+              ]
+            },
+            "description": "Public (rate-limited to 10/min per IP). Checks whether an email address is available during registration Step 1."
+          },
+          "response": []
+        },
+        {
           "name": "Register Volunteer",
           "event": [
             {
