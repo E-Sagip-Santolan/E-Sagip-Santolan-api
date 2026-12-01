@@ -4,6 +4,7 @@ use App\Http\Controllers\AdminController;
 use App\Http\Controllers\AttendanceAdminController;
 use App\Http\Controllers\AttendanceController;
 use App\Http\Controllers\AuthController;
+use App\Http\Controllers\CommunityController;
 use App\Http\Controllers\OperationController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\SkillController;
@@ -67,6 +68,7 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
         ->whereNumber('id');
 
     Route::middleware('approved_volunteer')->group(function () {
+        Route::get('/community', [CommunityController::class, 'index']);
         Route::post('/operations/{id}/cancel-signup', [OperationController::class, 'cancelSignup'])
             ->whereNumber('id');
         Route::get('/my-tasks', [OperationController::class, 'myTasks']);

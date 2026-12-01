@@ -1,4 +1,4 @@
-# E-Sagip API (Phase 2, Phase 3 & Phase 4)
+# E-Sagip API (Phase 2, Phase 3, Phase 4 & Phase 5)
 
 Base URL (local): `http://127.0.0.1:8000/api`
 Base URL (live): `https://e-sagip-santolan-api-1.onrender.com/api`
@@ -147,6 +147,7 @@ Every endpoint below can return `429`. Every protected endpoint can return `401`
 | POST | `/api/operations/{id}/signup` | Approved active volunteer | Sign up and acknowledge the current safety reminder |
 | POST | `/api/operations/{id}/cancel-signup` | Approved active volunteer | Cancel own sign-up before the operation starts |
 | GET | `/api/my-tasks` | Approved active volunteer | List own active signed-up operations |
+| GET | `/api/community` | Approved active volunteer | List published announcements, advisories, and emergency alerts |
 | POST | `/api/operations/{id}/checkin` | Approved active volunteer | Check in using the operation's code |
 | POST | `/api/operations/{id}/checkout` | Approved active volunteer | Check out of an operation |
 | GET | `/api/me/attendance` | Approved active volunteer | View own attendance and confirmed hours |
@@ -1511,7 +1512,51 @@ Errors:
 3. Can an admin confirm a pending record before checkout, resulting in zero hours, or must `checkout_at` be present first? This contract currently allows confirmation of any pending record.
 4. Should manual attendance overwrite an existing `absent` or `rejected` record for a signed-up volunteer? This contract currently allows updating the existing record.
 
-## 5. Open questions to confirm with the team
+## 5. Phase 5: Community Information
+
+### GET /api/community
+
+Who: approved, active volunteers only. Pending or rejected volunteers, disabled volunteers, admins, and superadmins receive `403`.
+
+Query parameters (optional):
+
+| Param | Example | Meaning |
+|---|---|---|
+| `type` | `announcement` | Filter by `announcement`, `advisory`, or `emergency_alert`. |
+
+Returns only `published` community items, ordered by `published_at` descending and then `id` descending. Draft and archived items are never returned. This endpoint is not paginated.
+
+Success (200):
+
+```json
+{
+  "data": [
+    {
+      "id": 4,
+      "type": "announcement",
+      "title": "Community clean-up",
+      "body": "Join the community clean-up this Saturday.",
+      "status": "published",
+      "published_by": 2,
+      "published_at": "2026-11-30T08:00:00+08:00",
+      "created_at": "2026-11-29T10:00:00+08:00",
+      "updated_at": "2026-11-30T08:00:00+08:00"
+    }
+  ],
+  "message": "OK"
+}
+```
+
+Errors:
+
+| Code | Meaning |
+|---|---|
+| 401 | Missing, wrong, or expired token. |
+| 403 | Caller is not an approved, active volunteer. |
+| 422 | `type` is not one of the supported values. |
+| 429 | Too many requests. |
+
+## 6. Open questions to confirm with the team
 
 ### Phase 2
 
