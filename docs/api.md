@@ -1,4 +1,4 @@
-# E-Sagip API (Phase 2, Phase 3, Phase 4 & Phase 5)
+# E-Sagip API (Phase 2 – Phase 5)
 
 Base URL (local): `http://127.0.0.1:8000/api`
 Base URL (live): `https://e-sagip-santolan-api-1.onrender.com/api`
@@ -16,6 +16,14 @@ This file is the contract between the backend (Palagam) and the two frontends (S
 | `Accept` | `application/json` | Every request |
 | `Content-Type` | `application/json` | Requests with a body |
 | `Authorization` | `Bearer <token>` | Every endpoint except health, skills, register, and the two login routes |
+
+### CSV exports
+
+CSV exports use `Content-Type: text/csv; charset=UTF-8` and
+`Content-Disposition: attachment; filename="<name>.csv"`. They include a UTF-8 BOM
+(`\xEF\xBB\xBF`) for Excel compatibility with Filipino characters. To prevent
+spreadsheet formula injection, any CSV cell beginning with `=`, `+`, `-`, or `@`
+is prefixed with `'`.
 
 ### Response shapes
 
@@ -57,7 +65,7 @@ Error:
 
 ### Activity logging
 
-Every sign-in (`POST /api/login`, `POST /api/admin/login`) and every admin action (`approve`, `reject`, `create admin`, `update admin`, create/update/cancel/complete operation, remove signup, or Phase 4 attendance action) writes a row to `activity_logs` with `user_id`, `action`, `module`, `details`, `ip_address`, and `created_at`. Phase 3 actions use `operation_created`, `operation_updated`, `operation_cancelled`, `operation_completed`, and `signup_removed`. Phase 4 actions use `attendance_confirmed`, `attendance_rejected`, `attendance_manual`, and `checkin_code_regenerated` in module `Attendance`. Passwords and tokens are never logged.
+Every sign-in (`POST /api/login`, `POST /api/admin/login`) and every admin action (`approve`, `reject`, `create admin`, `update admin`, create/update/cancel/complete operation, remove signup, or Phase 4 attendance action) writes a row to `activity_logs` with `user_id`, `action`, `module`, `details`, `ip_address`, and `created_at`. Phase 3 actions use `operation_created`, `operation_updated`, `operation_cancelled`, `operation_completed`, and `signup_removed`. Phase 4 actions use `attendance_confirmed`, `attendance_rejected`, `attendance_manual`, and `checkin_code_regenerated` in module `Attendance`. Phase 5 report exports use `report_exported` in module `Reports`; Community actions use `community_created`, `community_published`, `community_archived`, `content_updated`, and `content_deleted` in module `Community`. Passwords and tokens are never logged.
 
 ### Roles, statuses, and permissions
 
@@ -128,6 +136,7 @@ Every endpoint below can return `429`. Every protected endpoint can return `401`
 | POST | `/api/logout` | Any logged-in user | Revoke the current Sanctum token |
 | GET | `/api/me` | Any logged-in user | Get own profile |
 | PUT | `/api/me` | Any logged-in user | Update own profile |
+| POST | `/api/me/resubmit` | Rejected active volunteer | Update registration details/ID and resubmit for approval (`status: pending`) |
 | GET | `/api/volunteers` | Admin with `volunteer_approvals`, or `superadmin` | List and filter volunteers (includes contact details & `has_valid_id`) |
 | GET | `/api/volunteers/summary` | Admin with `volunteer_approvals`, or `superadmin` | Volunteer counts by status |
 | GET | `/api/volunteers/{id}/id-document` | Admin with `volunteer_approvals`, or `superadmin` | Stream volunteer's private valid ID image — logs `volunteer_id_viewed` with IP |
@@ -156,6 +165,33 @@ Every endpoint below can return `429`. Every protected endpoint can return `401`
 | POST | `/api/attendance/{id}/reject` | Active admin with `attendance_confirmation`, or `superadmin` | Reject a pending attendance record |
 | POST | `/api/operations/{id}/attendance/manual` | Active admin with `attendance_confirmation`, or `superadmin` | Create or update manual attendance |
 | POST | `/api/operations/{id}/checkin-code/regenerate` | Active admin with `operation_management`, or `superadmin` | Regenerate an operation's check-in code |
+| GET | `/api/admin/dashboard` | Active `admin` or `superadmin` | Get dashboard summary |
+| GET | `/api/admin/reports/operations` | Active admin with `reports_exports`, or `superadmin` | View operations report |
+| GET | `/api/admin/reports/roster.csv` | Active admin with `reports_exports`, or `superadmin` | Download volunteer roster CSV — logs export with IP |
+| GET | `/api/admin/reports/operations.csv` | Active admin with `reports_exports`, or `superadmin` | Download operations report CSV — logs export with IP |
+| GET | `/api/admin/activity-logs` | Active admin with `activity_logs`, or `superadmin` | List and filter activity logs |
+| GET | `/api/admin/activity-logs.csv` | Active admin with `activity_logs`, or `superadmin` | Download activity logs CSV — logs export with IP |
+| GET | `/api/admin/community-items` | Active admin with `community_publishing`, or `superadmin` | List and filter community items |
+| POST | `/api/admin/community-items` | Active admin with `community_publishing`, or `superadmin` | Create a draft community item — logs action |
+| PUT | `/api/admin/community-items/{id}` | Active admin with `community_publishing`, or `superadmin` | Update a community item — logs action |
+| POST | `/api/admin/community-items/{id}/publish` | Active admin with `community_publishing`, or `superadmin` | Publish a community item — logs action |
+| POST | `/api/admin/community-items/{id}/archive` | Active admin with `community_publishing`, or `superadmin` | Archive a community item — logs action |
+| GET | `/api/admin/evacuation-centers` | Active admin with `community_publishing`, or `superadmin` | List evacuation centers |
+| POST | `/api/admin/evacuation-centers` | Active admin with `community_publishing`, or `superadmin` | Create an evacuation center |
+| PUT | `/api/admin/evacuation-centers/{id}` | Active admin with `community_publishing`, or `superadmin` | Update an evacuation center |
+| DELETE | `/api/admin/evacuation-centers/{id}` | Active admin with `community_publishing`, or `superadmin` | Delete an evacuation center |
+| GET | `/api/admin/emergency-contacts` | Active admin with `community_publishing`, or `superadmin` | List emergency contacts |
+| POST | `/api/admin/emergency-contacts` | Active admin with `community_publishing`, or `superadmin` | Create an emergency contact |
+| PUT | `/api/admin/emergency-contacts/{id}` | Active admin with `community_publishing`, or `superadmin` | Update an emergency contact |
+| DELETE | `/api/admin/emergency-contacts/{id}` | Active admin with `community_publishing`, or `superadmin` | Delete an emergency contact |
+| GET | `/api/admin/preparedness-tips` | Active admin with `community_publishing`, or `superadmin` | List preparedness tips |
+| POST | `/api/admin/preparedness-tips` | Active admin with `community_publishing`, or `superadmin` | Create a preparedness tip |
+| PUT | `/api/admin/preparedness-tips/{id}` | Active admin with `community_publishing`, or `superadmin` | Update a preparedness tip |
+| DELETE | `/api/admin/preparedness-tips/{id}` | Active admin with `community_publishing`, or `superadmin` | Delete a preparedness tip |
+| GET | `/api/community` | Approved active volunteer | List published community items |
+| GET | `/api/evacuation-centers` | Approved active volunteer | List evacuation centers |
+| GET | `/api/emergency-contacts` | Approved active volunteer | List emergency contacts |
+| GET | `/api/preparedness-tips` | Approved active volunteer | List preparedness tips |
 
 ---
 
@@ -495,6 +531,26 @@ Errors:
 
 ---
 
+### POST /api/me/resubmit
+
+Who: active **rejected** volunteers only (`status === "rejected"`). Accepts `multipart/form-data`. Updates any submitted registration fields (`name`, `contact_number`, `address_area`, `birthdate`, `is_resident`, `availability`, `training`, `skills[]`, and `valid_id`), clears `rejection_reason`, sets `status` back to `"pending"`, and logs `registration_resubmitted` in module `Volunteers` with the request IP. `email`, `role`, and `is_active` cannot be changed here.
+
+`valid_id` (JPG or PNG, max 5 MB) is optional if the volunteer already has an uploaded ID on file, and required if none exists.
+
+Success (200): same shape as `GET /api/me`, with `"status": "pending"`, `"rejection_reason": null`, and `"message": "Registration resubmitted. Waiting for admin approval."`.
+
+Errors:
+
+| Code | Meaning |
+|---|---|
+| 401 | Missing, wrong, or expired token. |
+| 403 | Caller is an admin/superadmin or disabled account. |
+| 409 | Account is not `rejected` (for example, already `pending` or `approved`). |
+| 422 | Invalid fields, under-18 `birthdate` (Asia/Manila), invalid skill IDs, or invalid/oversized `valid_id`. |
+| 429 | Too many requests. |
+
+---
+
 ### GET /api/volunteers
 
 Who: `admin` with `volunteer_approvals`, or `superadmin`. Contact details (`email`, `contact_number`, `address_area`) are visible only to authorized admins; volunteers receive `403`.
@@ -553,6 +609,26 @@ Errors:
 | 403 | `{ "message": "You do not have access to this action." }` |
 | 422 | `{ "message": "The given data was invalid.", "errors": { "status": ["The selected status is invalid."] } }` |
 | 401, 429 | See standard errors |
+
+---
+
+### POST /api/me/resubmit
+
+Who: active **rejected** volunteers only (`status === "rejected"`). Accepts `multipart/form-data`. Updates any submitted registration fields (`name`, `contact_number`, `address_area`, `birthdate`, `is_resident`, `availability`, `training`, `skills[]`, and `valid_id`), clears `rejection_reason`, sets `status` back to `"pending"`, and logs `registration_resubmitted` in module `Volunteers` with the request IP. `email`, `role`, and `is_active` cannot be changed here.
+
+`valid_id` (JPG or PNG, max 5 MB) is optional if the volunteer already has an uploaded ID on file, and required if none exists.
+
+Success (200): same shape as `GET /api/me`, with `"status": "pending"`, `"rejection_reason": null`, and `"message": "Registration resubmitted. Waiting for admin approval."`.
+
+Errors:
+
+| Code | Meaning |
+|---|---|
+| 401 | Missing, wrong, or expired token. |
+| 403 | Caller is an admin/superadmin or disabled account. |
+| 409 | Account is not `rejected` (for example, already `pending` or `approved`). |
+| 422 | Invalid fields, under-18 `birthdate` (Asia/Manila), invalid skill IDs, or invalid/oversized `valid_id`. |
+| 429 | Too many requests. |
 
 ---
 
@@ -1512,19 +1588,66 @@ Errors:
 3. Can an admin confirm a pending record before checkout, resulting in zero hours, or must `checkout_at` be present first? This contract currently allows confirmation of any pending record.
 4. Should manual attendance overwrite an existing `absent` or `rejected` record for a signed-up volunteer? This contract currently allows updating the existing record.
 
-## 5. Phase 5: Community Information
+## 5. Phase 5: Dashboard, Reports, Activity Logs & Community Information
 
-### GET /api/community
+### 5A. Dashboard, reports & activity logs
 
-Who: approved, active volunteers only. Pending or rejected volunteers, disabled volunteers, admins, and superadmins receive `403`.
+#### GET /api/admin/dashboard
 
-Query parameters (optional):
+Who: any active `admin` or `superadmin`. No additional permission is required.
 
-| Param | Example | Meaning |
-|---|---|---|
-| `type` | `announcement` | Filter by `announcement`, `advisory`, or `emergency_alert`. |
+Success (200):
 
-Returns only `published` community items, ordered by `published_at` descending and then `id` descending. Draft and archived items are never returned. This endpoint is not paginated.
+```json
+{
+  "data": {
+    "active_volunteers": 28,
+    "active_operations": 3,
+    "pending_approvals": 5,
+    "confirmed_attendance": 42,
+    "operation_readiness": [
+      { "id": 7, "title": "Community Relief Distribution", "signed_up_count": 8, "volunteer_slots": 10 }
+    ],
+    "approval_queue": [
+      {
+        "id": 19,
+        "name": "Maria Santos",
+        "created_at": "2026-11-28T09:00:00+08:00",
+        "skills": [{ "id": 1, "name": "First Aid", "category": "Medical" }]
+      }
+    ],
+    "operations_status": [
+      {
+        "id": 7,
+        "title": "Community Relief Distribution",
+        "starts_at": "2026-12-10T08:00:00+08:00",
+        "status": "scheduled",
+        "display_status": "scheduled"
+      }
+    ],
+    "latest_alert": {
+      "id": 1,
+      "title": "Orange Rainfall Warning",
+      "body": "Heavy rainfall expected across Pasig City.",
+      "published_at": "2026-11-30T08:00:00+08:00"
+    }
+  },
+  "message": "OK"
+}
+```
+
+`latest_alert` is `null` when no published `emergency_alert` exists.
+`operation_readiness` contains up to five upcoming scheduled operations;
+`approval_queue` contains up to five oldest pending volunteers; and
+`operations_status` contains the next five operations. `active_volunteers` counts
+approved, active volunteers; `active_operations` counts scheduled and ongoing
+operations; `confirmed_attendance` counts confirmed attendance records.
+
+Errors: `401`, `403` (volunteer or disabled account), `429`.
+
+#### GET /api/admin/reports/operations
+
+Who: active admin with `reports_exports`, or `superadmin`.
 
 Success (200):
 
@@ -1532,29 +1655,191 @@ Success (200):
 {
   "data": [
     {
-      "id": 4,
-      "type": "announcement",
-      "title": "Community clean-up",
-      "body": "Join the community clean-up this Saturday.",
-      "status": "published",
-      "published_by": 2,
-      "published_at": "2026-11-30T08:00:00+08:00",
-      "created_at": "2026-11-29T10:00:00+08:00",
-      "updated_at": "2026-11-30T08:00:00+08:00"
+      "id": 7,
+      "title": "Community Relief Distribution",
+      "status": "scheduled",
+      "display_status": "scheduled",
+      "signed_up": 8,
+      "capacity": 10,
+      "fill_rate": 80
     }
   ],
   "message": "OK"
 }
 ```
 
-Errors:
+`fill_rate` is a numeric percentage from 0 to 100, rounded to one decimal
+place. The report includes all operations.
 
-| Code | Meaning |
+Errors: `401`, `403`, `429`.
+
+#### GET /api/admin/reports/roster.csv
+
+Who: active admin with `reports_exports`, or `superadmin`. Logs
+`report_exported` in module `Reports` with the request IP.
+
+Success (200): CSV download named `volunteer-roster.csv`, with the CSV headers
+and UTF-8 BOM described in [CSV exports](#csv-exports). Columns:
+`name,email,contact_number,address_area,availability,skills,training`.
+`skills` contains skill names joined with `;`. The roster includes approved,
+active volunteers (provisional default; see the Phase 5 open questions).
+
+Errors: `401`, `403`, `429`.
+
+#### GET /api/admin/reports/operations.csv
+
+Who: active admin with `reports_exports`, or `superadmin`. Logs
+`report_exported` in module `Reports` with the request IP.
+
+Success (200): CSV download named `operations-report.csv`, with the CSV headers
+and UTF-8 BOM described in [CSV exports](#csv-exports). Columns:
+`title,location,starts_at,status,slots,signed_up,confirmed_attendance,fill_rate`.
+`fill_rate` is a percentage formatted as a string such as `80%` in CSV.
+
+Errors: `401`, `403`, `429`.
+
+#### GET /api/admin/activity-logs
+
+Who: active admin with `activity_logs`, or `superadmin`. This endpoint is
+read-only.
+
+Query parameters (all optional): `module`; `search` (matches `action` and
+`details`); `date_from` and `date_to` (`YYYY-MM-DD`, with `date_to` on or after
+`date_from`); `year` (four-digit integer); and `page` (default `1`). Date filters
+use Asia/Manila calendar days. The page size is fixed at 20.
+
+Success (200):
+
+```json
+{
+  "data": [
+    {
+      "id": 31,
+      "user_id": 2,
+      "user_name": "Maria Santos",
+      "action": "operation_created",
+      "module": "operations",
+      "details": "Created operation 7.",
+      "ip_address": "192.0.2.10",
+      "created_at": "2026-11-30T08:00:00+08:00"
+    }
+  ],
+  "meta": { "page": 1, "per_page": 20, "total": 42, "last_page": 3 },
+  "message": "OK"
+}
+```
+
+Errors: `401`, `403`, `422` (invalid dates, `date_to` before `date_from`,
+invalid `year` or `page`), `429`.
+
+#### GET /api/admin/activity-logs.csv
+
+Who: active admin with `activity_logs`, or `superadmin`. Accepts the same
+filters as `GET /api/admin/activity-logs` except `page`. Logs
+`report_exported` in module `Reports` with the request IP.
+
+Success (200): CSV download named `activity-logs.csv`, with the CSV headers and
+UTF-8 BOM described in [CSV exports](#csv-exports). Columns:
+`created_at,user_name,action,module,details,ip_address`.
+
+Errors: `401`, `403`, `422`, `429`.
+
+### 5B. Community information
+
+Admin Community endpoints require an active admin with
+`community_publishing`, or a `superadmin`. Volunteer-facing Community endpoints
+require an approved, active volunteer. Admin mutations write an activity log in
+module `Community` with the request IP. CSV behavior does not apply to these
+endpoints.
+
+#### Community items
+
+`GET /api/admin/community-items` lists items and accepts optional `type`
+(`announcement`, `advisory`, `emergency_alert`), `status` (`draft`, `published`,
+`archived`), and `page` (default `1`) filters. Results are paginated with 10
+items per page.
+
+`POST /api/admin/community-items` creates a draft item. Request:
+
+```json
+{
+  "type": "announcement",
+  "title": "Community clean-up",
+  "body": "Join the community clean-up this Saturday."
+}
+```
+
+`type` is required and must be `announcement`, `advisory`, or
+`emergency_alert`; `title` is required and at most 150 characters; `body` is
+required. Logs `community_created`.
+
+`PUT /api/admin/community-items/{id}` updates the supplied `type`, `title`, or
+`body` fields and logs `content_updated`. Draft and published items are
+editable; archived items cannot be edited and return `409` (provisional default;
+see the Phase 5 open questions).
+
+`POST /api/admin/community-items/{id}/publish` sets `status` to `published`,
+`published_by` to the acting admin, and `published_at` to the current server
+time. Logs `community_published`.
+
+`POST /api/admin/community-items/{id}/archive` sets `status` to `archived` and
+logs `community_archived`.
+
+Community item object:
+
+```json
+{
+  "id": 4,
+  "type": "announcement",
+  "title": "Community clean-up",
+  "body": "Join the community clean-up this Saturday.",
+  "status": "published",
+  "published_by": 2,
+  "published_at": "2026-11-30T08:00:00+08:00",
+  "created_at": "2026-11-29T10:00:00+08:00",
+  "updated_at": "2026-11-30T08:00:00+08:00"
+}
+```
+
+Admin list success uses the standard paginated list shape. Create returns `201`;
+update, publish, and archive return `200`, each with the item in `data` and a
+human-readable `message`. Errors: `401`, `403`, `404`, `409` (archived item
+update), `422`, `429`.
+
+`GET /api/community` returns published items only, newest `published_at` first,
+and accepts an optional `type` filter. Its response is `{ "data": [], "message":
+"OK" }`; each item uses the Community item object shape above.
+
+#### Evacuation centers, emergency contacts, and preparedness tips
+
+Admin CRUD endpoints are available at
+`/api/admin/evacuation-centers`,
+`/api/admin/emergency-contacts`, and
+`/api/admin/preparedness-tips`. Each supports `GET` collection, `POST`
+collection, `PUT /{id}`, and `DELETE /{id}`. Collection GET returns
+`{ "data": [], "message": "OK" }`; create returns `201`, and update/delete
+return `200`. Create and update return the saved record in `data`; delete
+returns `{ "data": { "id": 1 }, "message": "Deleted." }`.
+
+The request fields are:
+
+| Resource | Fields |
 |---|---|
-| 401 | Missing, wrong, or expired token. |
-| 403 | Caller is not an approved, active volunteer. |
-| 422 | `type` is not one of the supported values. |
-| 429 | Too many requests. |
+| Evacuation center | `name`, `address`, optional `notes` |
+| Emergency contact | `name`, `phone_number`, optional `category` |
+| Preparedness tip | `title`, `body`, optional `source` |
+
+Create requires the non-optional fields listed above; update accepts supplied
+fields only. Creates log `community_created`, updates log `content_updated`, and
+deletes log `content_deleted`.
+Errors: `401`, `403`, `404`, `422`, `429`.
+
+Approved active volunteers can read these collections without the `/admin`
+prefix: `GET /api/evacuation-centers`, `GET /api/emergency-contacts`, and
+`GET /api/preparedness-tips`. Each returns `{ "data": [], "message": "OK" }`.
+Errors: `401`, `403`, `429`.
+
+---
 
 ## 6. Open questions to confirm with the team
 
@@ -1564,3 +1849,10 @@ Errors:
 2. Should `GET /api/volunteers` also be readable by an admin with `reports_exports` (read-only), or strictly `volunteer_approvals` + `superadmin`?
 3. Should admins be forced to change a temporary password on first login, or is the standard password rule (min 8 chars, letters + numbers) enough for Phase 2?
 4. Should Sanctum tokens expire after a set time (e.g. 7 days), or stay non-expiring until logout for Phase 2?
+
+### Phase 5
+
+1. Should `GET /api/admin/reports/roster.csv` include only approved, active volunteers, or all volunteers (including pending/rejected)? Recommended default: approved, active volunteers.
+2. Should `fill_rate` in `GET /api/admin/reports/operations` be a numeric percentage (`0`–`100`, rounded to one decimal, e.g. `80.0`) or a string (`"80%"`)? Recommended default: numeric in JSON and percentage string in CSV.
+3. Should `GET /api/admin/activity-logs` treat `date_from` and `date_to` as Asia/Manila calendar days? Recommended default: yes.
+4. Can a published or archived community item still be edited via `PUT /api/admin/community-items/{id}`, or only draft items? Recommended default: draft and published items are editable; archived items return `409`.
