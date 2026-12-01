@@ -156,6 +156,7 @@ Every endpoint below can return `429`. Every protected endpoint can return `401`
 | POST | `/api/operations/{id}/signup` | Approved active volunteer | Sign up and acknowledge the current safety reminder |
 | POST | `/api/operations/{id}/cancel-signup` | Approved active volunteer | Cancel own sign-up before the operation starts |
 | GET | `/api/my-tasks` | Approved active volunteer | List own active signed-up operations |
+| GET | `/api/community` | Approved active volunteer | List published announcements, advisories, and emergency alerts |
 | POST | `/api/operations/{id}/checkin` | Approved active volunteer | Check in using the operation's code |
 | POST | `/api/operations/{id}/checkout` | Approved active volunteer | Check out of an operation |
 | GET | `/api/me/attendance` | Approved active volunteer | View own attendance and confirmed hours |
