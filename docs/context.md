@@ -21,8 +21,9 @@ The free Render server sleeps when idle. The first request can take about a minu
 - Done: Phase 2 accounts, roles, approval, profile, skills, and admin endpoints.
 - Done: Phase 3 operation and volunteer sign-up backend endpoints, foundations, and contract.
 - Done: Phase 4 attendance and participation database foundations, models, endpoints, and contract.
-- Current: Phase 5 dashboard, reports, activity logs, and community information API contract.
-- Next: implement the Phase 5 dashboard, reports, activity logs, and community information endpoints.
+- Done: Phase 5 dashboard, reports, activity logs, and `GET /api/community` (remaining Community CRUD endpoints pending Suba's merge).
+- Current: Phase 6 hardening, security audit, live account/backup prep, and release-candidate regression.
+- Next: finish remaining Phase 5 Community endpoints and complete Phase 6 QA sign-off.
 
 ## Environment settings (names only, never values)
 
@@ -51,13 +52,13 @@ The mobile app is not affected by CORS, because CORS only applies to browsers.
 - Admin permissions are checked on the server with middleware or policies, never only in the frontend.
 - The RBAC screen has four fixed presets: Super Administrator, Operations Manager, Content Officer and Auditor. The permission lists are in `docs/api.md`.
 
-## Current Phase 5 scope
+## Current Phase 6 scope
 
-Dashboard metrics, operations reports and CSV exports, activity-log listing and export, Community information publishing and management, and volunteer access to published Community information.
+Backend security hardening (`route:list` audit, `per_page <= 50`, rate limits, `composer audit`, Postman `401`/`403` security folders, Render production env verification), Neon backup & `docs/data-requests.md`, release APK, and full QA regression.
 
-## Out of scope for Phase 5
+## Out of scope for Phase 6
 
-The AI chatbot (E-Sagip Guide) only.
+New features and the AI chatbot (E-Sagip Guide).
 
 ## Team
 

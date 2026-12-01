@@ -8,6 +8,27 @@ Living changelog tracking every backend update across Phases 1–8 for `esagip-a
 > - **Files & schema/API impact**
 > - **Security / verification notes** (tests, Postman, next step)
 
+## Phase 6 — Hardening and Pilot Readiness
+
+### Task 1: Backend Security Pass & Postman Security Runners
+*December 1, 2026 — 9:45 PM PHT*
+
+**Brief description:**
+Completed the Phase 6 backend security audit across all 44 merged API routes, added automated security regression tests, added Postman `No token` and `Volunteer token` test folders, and verified clean dependencies.
+
+**What changed:**
+- Audited `php artisan route:list --path=api` (all 44 routes): confirmed only the 6 expected public routes lack `auth:sanctum`, all protected routes enforce `auth:sanctum`, `throttle:api`, and role/permission middleware, and all list endpoints cap `per_page` at `50`.
+- Added `tests/Feature/Phase6SecurityAuditTest.php` verifying public-route allowlisting, `401` on all 38 protected routes without a token, `403` on all 25 admin/superadmin routes with an approved volunteer token, `per_page=51` returning `422`, and throttle middleware attachment.
+- Added top-level `No token` (38 requests asserting `401`) and `Volunteer token` (25 requests asserting `403`) folders to `docs/postman/esagip-api.postman_collection.json`, plus `volunteer_token` in `docs/postman/local.postman_environment.json`.
+- Updated `docs/system-design.md`, `docs/context.md`, and `AGENTS.md` for Phase 6.
+
+**Security & verification notes:**
+- `composer audit`: **No security vulnerability advisories found.**
+- `phpunit.xml`: verified isolated to SQLite `:memory:` (`DB_URL=""`).
+- Full PHPUnit suite: **193 / 193 tests passing (1,355 assertions)**.
+
+---
+
 ## Phase 5 — Dashboard, Reports & Activity Logs
 
 ### Task 1 & Task 2: API Contract and Admin Workflows
