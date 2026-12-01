@@ -128,6 +128,7 @@ Every endpoint below can return `429`. Every protected endpoint can return `401`
 | POST | `/api/logout` | Any logged-in user | Revoke the current Sanctum token |
 | GET | `/api/me` | Any logged-in user | Get own profile |
 | PUT | `/api/me` | Any logged-in user | Update own profile |
+| POST | `/api/me/resubmit` | Rejected active volunteer | Update registration details/ID and resubmit for approval (`status: pending`) |
 | GET | `/api/volunteers` | Admin with `volunteer_approvals`, or `superadmin` | List and filter volunteers (includes contact details & `has_valid_id`) |
 | GET | `/api/volunteers/summary` | Admin with `volunteer_approvals`, or `superadmin` | Volunteer counts by status |
 | GET | `/api/volunteers/{id}/id-document` | Admin with `volunteer_approvals`, or `superadmin` | Stream volunteer's private valid ID image — logs `volunteer_id_viewed` with IP |
@@ -494,6 +495,26 @@ Errors:
 
 ---
 
+### POST /api/me/resubmit
+
+Who: active **rejected** volunteers only (`status === "rejected"`). Accepts `multipart/form-data`. Updates any submitted registration fields (`name`, `contact_number`, `address_area`, `birthdate`, `is_resident`, `availability`, `training`, `skills[]`, and `valid_id`), clears `rejection_reason`, sets `status` back to `"pending"`, and logs `registration_resubmitted` in module `Volunteers` with the request IP. `email`, `role`, and `is_active` cannot be changed here.
+
+`valid_id` (JPG or PNG, max 5 MB) is optional if the volunteer already has an uploaded ID on file, and required if none exists.
+
+Success (200): same shape as `GET /api/me`, with `"status": "pending"`, `"rejection_reason": null`, and `"message": "Registration resubmitted. Waiting for admin approval."`.
+
+Errors:
+
+| Code | Meaning |
+|---|---|
+| 401 | Missing, wrong, or expired token. |
+| 403 | Caller is an admin/superadmin or disabled account. |
+| 409 | Account is not `rejected` (for example, already `pending` or `approved`). |
+| 422 | Invalid fields, under-18 `birthdate` (Asia/Manila), invalid skill IDs, or invalid/oversized `valid_id`. |
+| 429 | Too many requests. |
+
+---
+
 ### GET /api/volunteers
 
 Who: `admin` with `volunteer_approvals`, or `superadmin`. Contact details (`email`, `contact_number`, `address_area`) are visible only to authorized admins; volunteers receive `403`.
@@ -552,6 +573,26 @@ Errors:
 | 403 | `{ "message": "You do not have access to this action." }` |
 | 422 | `{ "message": "The given data was invalid.", "errors": { "status": ["The selected status is invalid."] } }` |
 | 401, 429 | See standard errors |
+
+---
+
+### POST /api/me/resubmit
+
+Who: active **rejected** volunteers only (`status === "rejected"`). Accepts `multipart/form-data`. Updates any submitted registration fields (`name`, `contact_number`, `address_area`, `birthdate`, `is_resident`, `availability`, `training`, `skills[]`, and `valid_id`), clears `rejection_reason`, sets `status` back to `"pending"`, and logs `registration_resubmitted` in module `Volunteers` with the request IP. `email`, `role`, and `is_active` cannot be changed here.
+
+`valid_id` (JPG or PNG, max 5 MB) is optional if the volunteer already has an uploaded ID on file, and required if none exists.
+
+Success (200): same shape as `GET /api/me`, with `"status": "pending"`, `"rejection_reason": null`, and `"message": "Registration resubmitted. Waiting for admin approval."`.
+
+Errors:
+
+| Code | Meaning |
+|---|---|
+| 401 | Missing, wrong, or expired token. |
+| 403 | Caller is an admin/superadmin or disabled account. |
+| 409 | Account is not `rejected` (for example, already `pending` or `approved`). |
+| 422 | Invalid fields, under-18 `birthdate` (Asia/Manila), invalid skill IDs, or invalid/oversized `valid_id`. |
+| 429 | Too many requests. |
 
 ---
 

@@ -35,6 +35,7 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
     Route::post('/logout', [AuthController::class, 'logout']);
     Route::get('/me', [ProfileController::class, 'show']);
     Route::put('/me', [ProfileController::class, 'update']);
+    Route::post('/me/resubmit', [ProfileController::class, 'resubmit']);
 
     Route::middleware('operations.view')->group(function () {
         Route::get('/operations', [OperationController::class, 'index']);
