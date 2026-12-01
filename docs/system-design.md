@@ -260,7 +260,7 @@ flowchart TD
 - [ ] Community endpoint tests, frontend integration, QA sign-off, and tag `v0.5.0`
 
 ### Phase 6: Hardening and Pilot Readiness
-- [ ] Full backend security review (route authorization, validation, rate limits, CORS, `.env` audit, `composer audit`)
+- [x] ~~Full backend security review (route authorization, validation, rate limits, CORS, `.env` audit, `composer audit`)~~
 - [ ] Performance check with ~50 seeded volunteers and 5 admins, pagination & error consistency review
 - [ ] RA 10173 data access/correction/deletion procedure and staging vs. production Neon separation
 - [ ] Backup & restore drill on Neon, seed/test data cleanup, optional GitHub Actions PHPUnit workflow

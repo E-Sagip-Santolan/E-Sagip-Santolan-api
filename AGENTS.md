@@ -44,11 +44,11 @@ Clients: a Flutter Android app and a Next.js admin portal. Database: PostgreSQL
 ## Git
 - Work on a feature branch, never on main. main is protected and needs a pull request.
 
-## Current Phase 5 scope
-Dashboard, reports and CSV exports, activity logs, Community information management and publishing, and volunteer access to published Community information.
+## Current Phase 6 scope
+Hardening and pilot readiness: backend security pass, route/permission/pagination/rate-limit audits, `composer audit`, Postman `401`/`403` security runners, and release-candidate verification.
 
-## Out of scope for Phase 5
-The AI chatbot (E-Sagip Guide) only.
+## Out of scope for Phase 6
+New features and the AI chatbot (E-Sagip Guide).
 <laravel-boost-guidelines>
 # Laravel Application
 
