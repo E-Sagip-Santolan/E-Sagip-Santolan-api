@@ -250,13 +250,14 @@ flowchart TD
 - [ ] Volunteer check-in/check-out tests, end-to-end core-loop demo, and tag `v0.4.0`
 
 ### Phase 5: Dashboard, Reports and Community Information
-- [ ] Update `docs/api.md` and Postman with Phase 5 endpoints
-- [ ] Add Phase 5 migrations (`community_items`, `evacuation_centers`, `emergency_contacts`, `preparedness_tips`)
-- [ ] Admin dashboard summary endpoints
-- [ ] UTF-8 CSV volunteer roster & operation report exports (with spreadsheet formula-injection protection) and printable roster data
-- [ ] Community information CRUD (`draft`/`published`/`archived`, volunteers see published only) with source and last-updated dates
-- [ ] Activity log query, filter, and export endpoints under `activity_logs` permission
-- [ ] PHPUnit permission tests, frontend integration, and tag `v0.5.0`
+- [x] ~~Update `docs/api.md` and Postman with Phase 5 endpoints~~
+- [x] ~~Add Community schema migrations and idempotent seeder (`community_items`, `evacuation_centers`, `emergency_contacts`, `preparedness_tips`)~~
+- [x] ~~Admin dashboard summary endpoint~~
+- [x] ~~UTF-8 CSV volunteer roster and operation report exports with spreadsheet formula-injection protection~~
+- [ ] Community information CRUD endpoints (`draft`/`published`/`archived`, volunteers see published only) — pending Suba's merge
+- [x] ~~Activity-log query, filter, and CSV export endpoints under `activity_logs` permission~~
+- [x] ~~PHPUnit permission tests for dashboard, reports, and activity-log endpoints~~
+- [ ] Community endpoint tests, frontend integration, QA sign-off, and tag `v0.5.0`
 
 ### Phase 6: Hardening and Pilot Readiness
 - [ ] Full backend security review (route authorization, validation, rate limits, CORS, `.env` audit, `composer audit`)

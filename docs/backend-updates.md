@@ -8,6 +8,29 @@ Living changelog tracking every backend update across Phases 1–8 for `esagip-a
 > - **Files & schema/API impact**
 > - **Security / verification notes** (tests, Postman, next step)
 
+## Phase 5 — Dashboard, Reports & Activity Logs
+
+### Task 1 & Task 2: API Contract and Admin Workflows
+*December 1, 2026 — 8:40 AM PHT*
+
+**Brief description:**
+Documented the Phase 5 API contract and implemented the admin dashboard, operations reports and CSV exports, and activity-log listing and CSV export.
+
+**Task 1 — API Contract & Docs:**
+- Added the Phase 5 dashboard, reports, activity-log, and Community endpoint contracts to `docs/api.md`.
+- Added the Phase 5 mobile and admin requests to the Postman collection and updated the Phase 5 project scope.
+
+**Task 2 — Dashboard, Reports & Activity Logs:**
+- Added the admin dashboard endpoint with summary counts, bounded operation and approval lists, and the latest published emergency alert.
+- Added the operations JSON report, volunteer-roster and operations CSV exports, and reusable UTF-8/formula-safe CSV streaming.
+- Added paginated and filtered activity-log listing and CSV export, protected by server-side permission middleware and export activity logging.
+- Community database schema and the idempotent seeder are present; Suba's Community endpoints and frontend integration remain pending merge.
+
+**Verification & Migration Notes:**
+- Full PHPUnit suite: **178 / 178 tests passing (1,147 assertions)**.
+- No new migration was needed on Palagam's side for the dashboard, reports, or activity-log endpoints.
+- Laravel Pint and `git diff --check` passed.
+
 ---
 
 ## Phase 4 — Attendance & Participation

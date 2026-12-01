@@ -1,11 +1,15 @@
 <?php
 
+use App\Http\Controllers\ActivityLogController;
 use App\Http\Controllers\AdminController;
 use App\Http\Controllers\AttendanceAdminController;
 use App\Http\Controllers\AttendanceController;
 use App\Http\Controllers\AuthController;
+use App\Http\Controllers\CommunityController;
+use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\OperationController;
 use App\Http\Controllers\ProfileController;
+use App\Http\Controllers\ReportController;
 use App\Http\Controllers\SkillController;
 use App\Http\Controllers\VolunteerController;
 use Illuminate\Support\Facades\Route;
@@ -35,6 +39,20 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
     Route::post('/logout', [AuthController::class, 'logout']);
     Route::get('/me', [ProfileController::class, 'show']);
     Route::put('/me', [ProfileController::class, 'update']);
+    Route::post('/me/resubmit', [ProfileController::class, 'resubmit']);
+
+    Route::middleware('role:admin,superadmin')->get('/admin/dashboard', [DashboardController::class, 'index']);
+
+    Route::middleware('permission:reports_exports')->group(function () {
+        Route::get('/admin/reports/operations', [ReportController::class, 'operations']);
+        Route::get('/admin/reports/roster.csv', [ReportController::class, 'rosterCsv']);
+        Route::get('/admin/reports/operations.csv', [ReportController::class, 'operationsCsv']);
+    });
+
+    Route::middleware('permission:activity_logs')->group(function () {
+        Route::get('/admin/activity-logs', [ActivityLogController::class, 'index']);
+        Route::get('/admin/activity-logs.csv', [ActivityLogController::class, 'exportCsv']);
+    });
 
     Route::middleware('operations.view')->group(function () {
         Route::get('/operations', [OperationController::class, 'index']);
@@ -67,6 +85,7 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
         ->whereNumber('id');
 
     Route::middleware('approved_volunteer')->group(function () {
+        Route::get('/community', [CommunityController::class, 'index']);
         Route::post('/operations/{id}/cancel-signup', [OperationController::class, 'cancelSignup'])
             ->whereNumber('id');
         Route::get('/my-tasks', [OperationController::class, 'myTasks']);
