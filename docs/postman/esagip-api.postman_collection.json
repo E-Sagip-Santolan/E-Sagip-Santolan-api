@@ -314,6 +314,54 @@
           "response": []
         },
         {
+          "name": "Resubmit Rejected Registration",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                { "key": "name", "value": "Juan D. Cruz", "type": "text" },
+                { "key": "contact_number", "value": "09179998888", "type": "text" },
+                { "key": "address_area", "value": "Zone 2, Tawiran St., Santolan", "type": "text" },
+                { "key": "birthdate", "value": "2000-05-14", "type": "text" },
+                { "key": "is_resident", "value": "true", "type": "text" },
+                { "key": "availability", "value": "available", "type": "text" },
+                { "key": "training", "value": "Red Cross Basic First Aid (2025)", "type": "text" },
+                { "key": "skills[]", "value": "1", "type": "text" },
+                { "key": "valid_id", "type": "file", "src": "" }
+              ]
+            },
+            "url": {
+              "raw": "{{base_url}}/me/resubmit",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "me",
+                "resubmit"
+              ]
+            },
+            "description": "Rejected active volunteers only. Updates submitted fields/ID, clears rejection_reason, and resets status to pending."
+          },
+          "response": []
+        },
+        {
           "name": "List Operations (mobile and web)",
           "request": {
             "auth": {
