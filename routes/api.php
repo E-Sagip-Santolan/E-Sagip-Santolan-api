@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\ActivityLogController;
 use App\Http\Controllers\AdminController;
 use App\Http\Controllers\AttendanceAdminController;
 use App\Http\Controllers\AttendanceController;
@@ -44,6 +45,11 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
         Route::get('/admin/reports/operations', [ReportController::class, 'operations']);
         Route::get('/admin/reports/roster.csv', [ReportController::class, 'rosterCsv']);
         Route::get('/admin/reports/operations.csv', [ReportController::class, 'operationsCsv']);
+    });
+
+    Route::middleware('permission:activity_logs')->group(function () {
+        Route::get('/admin/activity-logs', [ActivityLogController::class, 'index']);
+        Route::get('/admin/activity-logs.csv', [ActivityLogController::class, 'exportCsv']);
     });
 
     Route::middleware('operations.view')->group(function () {
