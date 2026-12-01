@@ -4,8 +4,10 @@ use App\Http\Controllers\AdminController;
 use App\Http\Controllers\AttendanceAdminController;
 use App\Http\Controllers\AttendanceController;
 use App\Http\Controllers\AuthController;
+use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\OperationController;
 use App\Http\Controllers\ProfileController;
+use App\Http\Controllers\ReportController;
 use App\Http\Controllers\SkillController;
 use App\Http\Controllers\VolunteerController;
 use Illuminate\Support\Facades\Route;
@@ -35,6 +37,14 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
     Route::post('/logout', [AuthController::class, 'logout']);
     Route::get('/me', [ProfileController::class, 'show']);
     Route::put('/me', [ProfileController::class, 'update']);
+
+    Route::middleware('role:admin,superadmin')->get('/admin/dashboard', [DashboardController::class, 'index']);
+
+    Route::middleware('permission:reports_exports')->group(function () {
+        Route::get('/admin/reports/operations', [ReportController::class, 'operations']);
+        Route::get('/admin/reports/roster.csv', [ReportController::class, 'rosterCsv']);
+        Route::get('/admin/reports/operations.csv', [ReportController::class, 'operationsCsv']);
+    });
 
     Route::middleware('operations.view')->group(function () {
         Route::get('/operations', [OperationController::class, 'index']);
