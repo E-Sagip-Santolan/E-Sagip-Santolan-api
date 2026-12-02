@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\ActivityLogController;
+use App\Http\Controllers\AdminCommunityController;
 use App\Http\Controllers\AdminController;
 use App\Http\Controllers\AttendanceAdminController;
 use App\Http\Controllers\AttendanceController;
@@ -84,8 +85,34 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
         ->middleware('approved_volunteer')
         ->whereNumber('id');
 
+    Route::middleware('permission:community_publishing')->group(function () {
+        Route::get('/admin/community-items', [AdminCommunityController::class, 'indexItems']);
+        Route::post('/admin/community-items', [AdminCommunityController::class, 'storeItem']);
+        Route::put('/admin/community-items/{id}', [AdminCommunityController::class, 'updateItem'])->whereNumber('id');
+        Route::post('/admin/community-items/{id}/publish', [AdminCommunityController::class, 'publishItem'])->whereNumber('id');
+        Route::post('/admin/community-items/{id}/archive', [AdminCommunityController::class, 'archiveItem'])->whereNumber('id');
+
+        Route::get('/admin/evacuation-centers', [AdminCommunityController::class, 'indexEvacuationCenters']);
+        Route::post('/admin/evacuation-centers', [AdminCommunityController::class, 'storeEvacuationCenter']);
+        Route::put('/admin/evacuation-centers/{id}', [AdminCommunityController::class, 'updateEvacuationCenter'])->whereNumber('id');
+        Route::delete('/admin/evacuation-centers/{id}', [AdminCommunityController::class, 'destroyEvacuationCenter'])->whereNumber('id');
+
+        Route::get('/admin/emergency-contacts', [AdminCommunityController::class, 'indexEmergencyContacts']);
+        Route::post('/admin/emergency-contacts', [AdminCommunityController::class, 'storeEmergencyContact']);
+        Route::put('/admin/emergency-contacts/{id}', [AdminCommunityController::class, 'updateEmergencyContact'])->whereNumber('id');
+        Route::delete('/admin/emergency-contacts/{id}', [AdminCommunityController::class, 'destroyEmergencyContact'])->whereNumber('id');
+
+        Route::get('/admin/preparedness-tips', [AdminCommunityController::class, 'indexPreparednessTips']);
+        Route::post('/admin/preparedness-tips', [AdminCommunityController::class, 'storePreparednessTip']);
+        Route::put('/admin/preparedness-tips/{id}', [AdminCommunityController::class, 'updatePreparednessTip'])->whereNumber('id');
+        Route::delete('/admin/preparedness-tips/{id}', [AdminCommunityController::class, 'destroyPreparednessTip'])->whereNumber('id');
+    });
+
     Route::middleware('approved_volunteer')->group(function () {
         Route::get('/community', [CommunityController::class, 'index']);
+        Route::get('/evacuation-centers', [CommunityController::class, 'evacuationCenters']);
+        Route::get('/emergency-contacts', [CommunityController::class, 'emergencyContacts']);
+        Route::get('/preparedness-tips', [CommunityController::class, 'preparednessTips']);
         Route::post('/operations/{id}/cancel-signup', [OperationController::class, 'cancelSignup'])
             ->whereNumber('id');
         Route::get('/my-tasks', [OperationController::class, 'myTasks']);
