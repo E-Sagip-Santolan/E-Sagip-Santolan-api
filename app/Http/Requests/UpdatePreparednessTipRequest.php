@@ -19,6 +19,7 @@ class UpdatePreparednessTipRequest extends FormRequest
         return [
             'title' => ['sometimes', 'string', 'max:255'],
             'body' => ['sometimes', 'string'],
+            'keywords' => ['nullable', 'string', 'max:500'],
             'source' => ['nullable', 'string', 'max:255'],
         ];
     }

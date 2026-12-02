@@ -102,18 +102,57 @@ class CommunitySeeder extends Seeder
         $tips = [
             [
                 'title' => 'Prepare an Emergency Go-Bag',
-                'body' => 'Pack at least 3 days of drinking water, ready-to-eat food, flashlight, extra batteries, first-aid kit, important documents in a waterproof pouch, and maintenance medicines.',
+                'body' => 'Pack at least 3 days of drinking water, ready-to-eat food, flashlight, extra batteries, first-aid kit, important documents in a waterproof pouch, and personal essentials.',
+                'keywords' => 'go-bag, emergency kit, supplies, pagkain, tubig, flashlight, balde, bag',
                 'source' => 'BDRRMC Santolan',
             ],
             [
                 'title' => 'Know Your Nearest Evacuation Center',
                 'body' => 'Identify the safest route from your street to Santolan Covered Court, Santolan Elementary School, or the Barangay Health Center before floodwaters rise.',
+                'keywords' => 'evacuation center, shelter, likas, evacuation, covered court, school, health center',
                 'source' => 'BDRRMC Santolan',
             ],
             [
                 'title' => 'Stay Updated on Weather Advisories',
                 'body' => 'Monitor official PAGASA and Barangay Santolan BDRRMC advisories and avoid walking or driving through moving floodwater.',
+                'keywords' => 'weather, advisory, bagyo, ulan, pagasa, rainfall, warning, babala',
                 'source' => 'BDRRMC Santolan',
+            ],
+            [
+                'title' => 'Fire Safety and Response',
+                'body' => 'If a fire starts, stay low under smoke, exit immediately using the nearest safe route, do not re-enter the building, and call 911 or the BDRRMC hotline from a safe place.',
+                'keywords' => 'fire, sunog, smoke, usok, apoy, fire exit, emergency',
+                'source' => 'Sample content, replace with BDRRMC-approved text',
+            ],
+            [
+                'title' => 'Flood Safety Basics',
+                'body' => 'Move to higher ground before floodwaters rise, turn off the main electrical breaker if instructed, and never walk, swim, or drive through moving floodwater.',
+                'keywords' => 'flood, baha, tubig, flash flood, high ground, electrical, ulan',
+                'source' => 'Sample content, replace with BDRRMC-approved text',
+            ],
+            [
+                'title' => 'Earthquake Drop, Cover, and Hold',
+                'body' => 'During shaking, drop to your hands and knees, cover your head and neck under sturdy furniture, and hold on until shaking stops. After shaking, evacuate calmly to an open area away from wires and walls.',
+                'keywords' => 'earthquake, lindol, drop cover hold, aftershock, yanig, safe',
+                'source' => 'Sample content, replace with BDRRMC-approved text',
+            ],
+            [
+                'title' => 'Evacuation Basics',
+                'body' => 'Evacuate early when Barangay Santolan BDRRMC issues an alert. Bring your go-bag, lock your home, follow barangay marshals, and check in at the nearest evacuation center.',
+                'keywords' => 'evacuation, evacuate, likas, paglikas, shelter, marshal, alert',
+                'source' => 'Sample content, replace with BDRRMC-approved text',
+            ],
+            [
+                'title' => 'Go-Bag Checklist Essentials',
+                'body' => 'Keep a whistle, flashlight, power bank, bottled water, non-perishable food, clean clothes, hygiene items, and copies of IDs in an easy-to-carry bag ready at all times.',
+                'keywords' => 'go-bag, gobag, checklist, gamit, whistle, power bank, ids, bag',
+                'source' => 'Sample content, replace with BDRRMC-approved text',
+            ],
+            [
+                'title' => 'Basic First Aid Steps',
+                'body' => 'For minor cuts, wash with clean water and cover with a clean bandage. For heavy bleeding, apply firm direct pressure with a clean cloth and call 911 immediately.',
+                'keywords' => 'first aid, sugat, bleeding, dumudugo, wound, bandage, emergency, tulong',
+                'source' => 'Sample content, replace with BDRRMC-approved text',
             ],
         ];
 
@@ -122,6 +161,7 @@ class CommunitySeeder extends Seeder
                 ['title' => $tip['title']],
                 [
                     'body' => $tip['body'],
+                    'keywords' => $tip['keywords'],
                     'source' => $tip['source'],
                     'updated_at' => $now,
                 ]
