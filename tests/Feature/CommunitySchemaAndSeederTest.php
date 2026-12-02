@@ -27,7 +27,7 @@ class CommunitySchemaAndSeederTest extends TestCase
         ]));
 
         $this->assertTrue(Schema::hasColumns('preparedness_tips', [
-            'id', 'title', 'body', 'source', 'updated_at',
+            'id', 'title', 'body', 'keywords', 'source', 'updated_at',
         ]));
     }
 
@@ -43,6 +43,6 @@ class CommunitySchemaAndSeederTest extends TestCase
         $this->assertSame(3, DB::table('evacuation_centers')->count());
         $this->assertSame(1, DB::table('emergency_contacts')->count());
         $this->assertSame('911', DB::table('emergency_contacts')->value('phone_number'));
-        $this->assertSame(3, DB::table('preparedness_tips')->count());
+        $this->assertSame(9, DB::table('preparedness_tips')->count());
     }
 }
