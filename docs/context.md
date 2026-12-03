@@ -1,6 +1,6 @@
 # E-Sagip context (esagip-api)
 
-E-Sagip is a post-disaster volunteer management system for Barangay Santolan, Pasig City. It has an Android app for volunteers (Flutter), a web portal for BDRRMC admins (Next.js), and this Laravel API with a PostgreSQL database. This repo is the API. The AI chatbot (E-Sagip Guide) comes in a later phase.
+E-Sagip is a post-disaster volunteer management system for Barangay Santolan, Pasig City. It has an Android app for volunteers (Flutter), a web portal for BDRRMC admins (Next.js), and this Laravel API with a PostgreSQL database. This repo is the API. Phase 7 adds the E-Sagip Guide Gemini assistant.
 
 ## Where things live
 
@@ -21,9 +21,10 @@ The free Render server sleeps when idle. The first request can take about a minu
 - Done: Phase 2 accounts, roles, approval, profile, skills, and admin endpoints.
 - Done: Phase 3 operation and volunteer sign-up backend endpoints, foundations, and contract.
 - Done: Phase 4 attendance and participation database foundations, models, endpoints, and contract.
-- Done: Phase 5 dashboard, reports, activity logs, and `GET /api/community` (remaining Community CRUD endpoints pending Suba's merge).
-- Current: Phase 6 hardening, security audit, live account/backup prep, and release-candidate regression.
-- Next: finish remaining Phase 5 Community endpoints and complete Phase 6 QA sign-off.
+- Done: Phase 5 dashboard, reports, activity logs, and full Community endpoints.
+- Done: Phase 6 hardening, security audit, live account/backup prep, and data request procedure.
+- Current: Phase 7 E-Sagip Guide API contract and content foundations.
+- Next: implement the Gemini gateway endpoint (`POST /api/guide/ask`) and mobile/admin Guide updates.
 
 ## Environment settings (names only, never values)
 
@@ -52,13 +53,13 @@ The mobile app is not affected by CORS, because CORS only applies to browsers.
 - Admin permissions are checked on the server with middleware or policies, never only in the frontend.
 - The RBAC screen has four fixed presets: Super Administrator, Operations Manager, Content Officer and Auditor. The permission lists are in `docs/api.md`.
 
-## Current Phase 6 scope
+## Current Phase 7 scope
 
-Backend security hardening (`route:list` audit, `per_page <= 50`, rate limits, `composer audit`, Postman `401`/`403` security folders, Render production env verification), Neon backup & `docs/data-requests.md`, release APK, and full QA regression.
+E-Sagip Guide (`POST /api/guide/ask`) API contract, Gemini integration with keyword & fallback safety net, per-user/global daily and per-minute rate limits, urgent-word emergency contact surfacing, and approved-content keyword search (`preparedness_tips.keywords` and `app_help_entries`).
 
-## Out of scope for Phase 6
+## Out of scope for Phase 7
 
-New features and the AI chatbot (E-Sagip Guide).
+Storing chat history or logging Guide questions/answers, medical diagnoses or doses, weather forecasting, and unapproved general-knowledge chat.
 
 ## Team
 
