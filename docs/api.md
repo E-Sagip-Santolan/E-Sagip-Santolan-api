@@ -1,4 +1,4 @@
-# E-Sagip API (Phase 2 – Phase 5)
+# E-Sagip API (Phase 2 – Phase 7)
 
 Base URL (local): `http://127.0.0.1:8000/api`
 Base URL (live): `https://e-sagip-santolan-api-1.onrender.com/api`
@@ -61,6 +61,7 @@ Error:
 - `POST /api/login` and `POST /api/admin/login`: **5 attempts per minute** per email + IP address.
 - `POST /api/register`: **5 attempts per minute** per IP address.
 - Authenticated API endpoints: **60 requests per minute** per user (or IP).
+- `POST /api/guide/ask`: **5 questions per minute** and **30 questions per day** per volunteer (plus a global daily Gemini quota of 300/day; exceeding the global cap falls back to keyword/fixed responses instead of calling Gemini).
 - Exceeding a limit returns `429 Too Many Requests`.
 
 ### Activity logging
@@ -192,6 +193,7 @@ Every endpoint below can return `429`. Every protected endpoint can return `401`
 | GET | `/api/evacuation-centers` | Approved active volunteer | List evacuation centers |
 | GET | `/api/emergency-contacts` | Approved active volunteer | List emergency contacts |
 | GET | `/api/preparedness-tips` | Approved active volunteer | List preparedness tips |
+| POST | `/api/guide/ask` | Approved active volunteer | Ask the E-Sagip Guide (Gemini with keyword/fallback safety net) |
 
 ---
 
@@ -1827,7 +1829,7 @@ The request fields are:
 |---|---|
 | Evacuation center | `name`, `address`, optional `notes` |
 | Emergency contact | `name`, `phone_number`, optional `category` |
-| Preparedness tip | `title`, `body`, optional `source` |
+| Preparedness tip | `title`, `body`, optional `keywords` (comma-separated, max 500 chars), optional `source` |
 
 Create requires the non-optional fields listed above; update accepts supplied
 fields only. Creates log `community_created`, updates log `content_updated`, and
@@ -1841,7 +1843,80 @@ Errors: `401`, `403`, `429`.
 
 ---
 
-## 6. Open questions to confirm with the team
+## 6. Phase 7: E-Sagip Guide (AI Assistant)
+
+Questions are limited to 200 characters and are answered strictly from barangay-approved content (`preparedness_tips`, `app_help_entries`, `evacuation_centers`, `emergency_contacts`, and the newest published `advisory` / `emergency_alert` `community_items`). Neither the question nor the answer is stored in the database or written to logs; only daily/minute usage counters are tracked.
+
+> **Consent & screen privacy note:** Questions to the Guide are processed by Google's Gemini service, and Google may use them to improve its products. Do not type personal details.
+
+### POST /api/guide/ask
+
+Who: signed-in, approved active volunteers only (`approved_volunteer`).
+
+Request:
+
+```json
+{
+  "question": "What do I do in a flood?"
+}
+```
+
+`question` is required and must be at most 200 characters after trimming.
+
+Success (200 — Gemini or keyword answer with sources):
+
+```json
+{
+  "data": {
+    "answer": "Move to higher ground right away and avoid walking or wading through floodwater. Keep emergency supplies ready and follow Barangay Santolan advisories.",
+    "urgent": false,
+    "source": "gemini",
+    "sources": [
+      { "type": "tip", "id": 2, "title": "Flood Safety" },
+      { "type": "advisory", "id": 1, "title": "Orange Rainfall Warning" }
+    ],
+    "contacts": []
+  },
+  "message": "OK"
+}
+```
+
+Success (200 — Urgent or Fallback with emergency contacts):
+
+```json
+{
+  "data": {
+    "answer": "I do not have that information. In an emergency call 911 or the BDRRMC.",
+    "urgent": false,
+    "source": "fallback",
+    "sources": [],
+    "contacts": [
+      { "name": "National Emergency Hotline", "phone_number": "911" },
+      { "name": "Santolan BDRRMC", "phone_number": "02-8643-0000" }
+    ]
+  },
+  "message": "OK"
+}
+```
+
+Field notes:
+- `urgent`: `true` when the question contains an English or Filipino urgent keyword (`fire`, `flood`, `trapped`, `drowning`, `bleeding`, `unconscious`, `not breathing`, `earthquake`, `help`, `emergency`, `sunog`, `baha`, `lunod`, `dumudugo`, `walang malay`, `hindi humihinga`, `lindol`, `tulong`, `saklolo`), otherwise `false`.
+- `source`: `"gemini"` (Gemini answered from matched approved content), `"keyword"` (Gemini failed, timed out, was unconfigured, or hit the global daily cap, so the top matched tip/help entry is returned), or `"fallback"` (no approved content matched; returns the fixed message above).
+- `sources`: array of `{ "type": "tip" | "help" | "center" | "advisory", "id": <int>, "title": "<string>" }`.
+- `contacts`: array of `{ "name": "<string>", "phone_number": "<string>" }` — populated whenever `urgent` is `true` **or** `source` is `"fallback"`; otherwise `[]`.
+
+Errors:
+
+| Code | Meaning |
+|---|---|
+| 401 | `{ "message": "Unauthenticated." }` |
+| 403 | `{ "message": "You do not have access to this action." }` (admin, superadmin, pending/rejected volunteer, or disabled account) |
+| 422 | `{ "message": "The given data was invalid.", "errors": { "question": ["The question field is required."] } }` (missing, empty, or exceeds 200 characters) |
+| 429 | `{ "message": "Too many questions right now. Please wait a minute before asking again." }` (over `GUIDE_USER_PER_MINUTE`) or `{ "message": "You have reached today's question limit. Try again tomorrow." }` (over `GUIDE_USER_PER_DAY`) |
+
+---
+
+## 7. Open questions to confirm with the team
 
 ### Phase 2
 
@@ -1856,3 +1931,9 @@ Errors: `401`, `403`, `429`.
 2. Should `fill_rate` in `GET /api/admin/reports/operations` be a numeric percentage (`0`–`100`, rounded to one decimal, e.g. `80.0`) or a string (`"80%"`)? Recommended default: numeric in JSON and percentage string in CSV.
 3. Should `GET /api/admin/activity-logs` treat `date_from` and `date_to` as Asia/Manila calendar days? Recommended default: yes.
 4. Can a published or archived community item still be edited via `PUT /api/admin/community-items/{id}`, or only draft items? Recommended default: draft and published items are editable; archived items return `409`.
+
+### Phase 7
+
+1. Should the daily per-user (`30/day`) and global (`300/day`) limits reset at midnight `Asia/Manila`? Recommended default: yes.
+2. Should `contacts` be populated for both `urgent: true` and `source: "fallback"`, and `[]` otherwise? Recommended default: yes (so normal answers stay clean and urgent/fallback replies surface 911 and BDRRMC numbers).
+3. When the global daily cap is hit or the Gemini key is blank and content matches, return the top matched tip/help entry with `source: "keyword"` (and the fixed fallback message with `source: "fallback"` when nothing matches).

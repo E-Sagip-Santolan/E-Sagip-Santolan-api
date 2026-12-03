@@ -1,7 +1,7 @@
 {
     "info": {
-        "name": "E-Sagip API (Phase 2 \u2013 Phase 5)",
-        "description": "Phase 2 through Phase 5 REST API collection for E-Sagip (Barangay Santolan), divided into Mobile App and Web Admin Portal folders. Uses {{base_url}} and {{token}} variables with dummy data from docs/api.md.",
+        "name": "E-Sagip API (Phase 2 \u2013 Phase 7)",
+        "description": "Phase 2 through Phase 7 REST API collection for E-Sagip (Barangay Santolan), divided into Mobile App, Web Admin Portal, and Phase 6 security folders. Uses {{base_url}}, {{token}}, and {{volunteer_token}} variables with dummy data from docs/api.md.",
         "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
     },
     "item": [
@@ -867,6 +867,48 @@
                         ],
                         "url": "{{base_url}}/preparedness-tips",
                         "description": "Approved active volunteers only. Lists preparedness tips."
+                    },
+                    "response": []
+                },
+                {
+                    "name": "Ask E-Sagip Guide",
+                    "request": {
+                        "auth": {
+                            "type": "bearer",
+                            "bearer": [
+                                {
+                                    "key": "token",
+                                    "value": "{{token}}",
+                                    "type": "string"
+                                }
+                            ]
+                        },
+                        "method": "POST",
+                        "header": [
+                            {
+                                "key": "Accept",
+                                "value": "application/json"
+                            },
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            }
+                        ],
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n  \"question\": \"What do I do in a flood?\"\n}"
+                        },
+                        "url": {
+                            "raw": "{{base_url}}/guide/ask",
+                            "host": [
+                                "{{base_url}}"
+                            ],
+                            "path": [
+                                "guide",
+                                "ask"
+                            ]
+                        },
+                        "description": "Approved active volunteers only. Answers strictly from barangay-approved content with Gemini and keyword/fallback safety net."
                     },
                     "response": []
                 }
@@ -2645,6 +2687,47 @@
                             ],
                             "path": [
                                 "logout"
+                            ]
+                        },
+                        "description": "No Authorization header. Expected response: 401 Unauthenticated."
+                    },
+                    "response": []
+                },
+                {
+                    "name": "Ask E-Sagip Guide (No token)",
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('Expected HTTP 401', function () {",
+                                    "  pm.response.to.have.status(401);",
+                                    "});"
+                                ]
+                            }
+                        }
+                    ],
+                    "request": {
+                        "method": "POST",
+                        "header": [
+                            {
+                                "key": "Accept",
+                                "value": "application/json"
+                            },
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            }
+                        ],
+                        "url": {
+                            "raw": "{{base_url}}/guide/ask",
+                            "host": [
+                                "{{base_url}}"
+                            ],
+                            "path": [
+                                "guide",
+                                "ask"
                             ]
                         },
                         "description": "No Authorization header. Expected response: 401 Unauthenticated."

@@ -44,11 +44,11 @@ Clients: a Flutter Android app and a Next.js admin portal. Database: PostgreSQL
 ## Git
 - Work on a feature branch, never on main. main is protected and needs a pull request.
 
-## Current Phase 6 scope
-Hardening and pilot readiness: backend security pass, route/permission/pagination/rate-limit audits, `composer audit`, Postman `401`/`403` security runners, and release-candidate verification.
+## Current Phase 7 scope
+E-Sagip Guide (AI assistant): `POST /api/guide/ask` contract, Gemini gateway (`GEMINI_API_KEY`, `GEMINI_MODEL`), approved-content retrieval (`preparedness_tips`, `app_help_entries`, `evacuation_centers`, `emergency_contacts`, `community_items`), urgent-word detection, per-user/global rate limits, and keyword/fallback handling with no question/answer logging.
 
-## Out of scope for Phase 6
-New features and the AI chatbot (E-Sagip Guide).
+## Out of scope for Phase 7
+Storing or logging user questions or answers, medical diagnoses/doses, weather prediction, and general off-topic chat.
 <laravel-boost-guidelines>
 # Laravel Application
 
