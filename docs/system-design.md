@@ -267,11 +267,11 @@ flowchart TD
 - [ ] Full QA regression, ISO/IEC 25010 evidence collection, release APK, and tag `v1.0.0-rc1`
 
 ### Phase 7: E-Sagip Guide Chatbot
-- [ ] BDRRMC scoping workshop (hazards, refusals, 911/BDRRMC escalation, monthly usage cap)
-- [ ] Add chatbot endpoints to `docs/api.md` and Postman; add approved-content & usage-counter migrations
-- [ ] Build Laravel Gemini gateway endpoint (server-only key, grounded strictly in approved content, no chat history/PII stored)
-- [ ] Urgent-phrase detection (English & Filipino), rate limits, monthly cap, and topic-card fallback
-- [ ] PHPUnit fallback tests, BDRRMC test-set review, and tag `v0.7.0`
+- [x] ~~BDRRMC scoping workshop (hazards, refusals, 911/BDRRMC escalation, monthly/daily usage cap)~~
+- [x] ~~Add chatbot endpoints to `docs/api.md` and Postman; add approved-content & usage-counter migrations~~
+- [x] ~~Build Laravel Gemini gateway endpoint (server-only key, grounded strictly in approved content, no chat history/PII stored)~~
+- [x] ~~Urgent-phrase detection (English & Filipino), rate limits, daily caps, and keyword/fallback handling~~
+- [x] ~~PHPUnit fallback tests~~ (BDRRMC test-set review, frontend integration, QA check, and tag `v0.7.0` pending)
 
 ### Phase 8: Final QA, Pilot and Evaluation
 - [ ] UAT sessions and simulated call-out with BDRRMC and Barangay Santolan volunteers

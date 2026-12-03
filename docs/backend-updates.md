@@ -8,6 +8,27 @@ Living changelog tracking every backend update across Phases 1–8 for `esagip-a
 > - **Files & schema/API impact**
 > - **Security / verification notes** (tests, Postman, next step)
 
+## Phase 7 — E-Sagip Guide (Gemini Gateway)
+
+### Task 1 & Task 2: Guide Contract, Grounded Retrieval & Gemini Gateway
+*December 3, 2026 — 9:50 PM PHT*
+
+**Brief description:**
+Documented and built the E-Sagip Guide assistant (`POST /api/guide/ask`), connecting approved Barangay Santolan content with Google Gemini (`gemini-3.1-flash-lite`) plus keyword/fallback safety nets, urgent-word emergency contacts, and privacy-preserving rate limits.
+
+**Task 1 — API Contract & Docs:**
+- Added `POST /api/guide/ask` contract, rate-limit notes, privacy disclosure, and `preparedness_tips.keywords` field to `docs/api.md` and `docs/postman/esagip-api.postman_collection.json`.
+- Updated `docs/context.md` and `AGENTS.md` to Phase 7.
+
+**Task 2 — Gemini Gateway & Retrieval:**
+- Added Gemini and Guide configuration (`config/services.php`, `config/guide.php`, `.env.example`, named `guide` rate limiter in `AppServiceProvider`).
+- Built `GuideRetriever` (scores `preparedness_tips` and `app_help_entries` `+3` title/keywords and `+1` body, attaches `evacuation_centers` and `emergency_contacts` when urgent/directory-related, and appends the 2 newest published advisories/alerts within ~3,000 chars; skips Gemini on unmatched off-topic questions).
+- Built `GeminiClient` (`v1beta/models/{model}:generateContent`, `x-goog-api-key`, 8s timeout, `maxOutputTokens: 400`, `temperature: 0.2`, logs status code only on failure).
+- Built `AskGuideRequest` (`max:200`) and `GuideController::ask` behind `auth:sanctum`, `approved_volunteer`, `throttle:guide`, and midnight `Asia/Manila` Cache counters for `GUIDE_USER_PER_DAY` and `GUIDE_GLOBAL_PER_DAY` with zero question/answer logging.
+- Added `tests/Feature/GuideAskTest.php` and updated `tests/Feature/Phase6SecurityAuditTest.php`.
+
+---
+
 ## Phase 6 — Hardening and Pilot Readiness
 
 ### Task 1: Backend Security Pass & Postman Security Runners

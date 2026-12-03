@@ -24,12 +24,13 @@ class Phase6SecurityAuditTest extends TestCase
         ];
 
         $expectedThrottle = [
-            'GET api/health' => null,
-            'GET api/skills' => 'throttle:api',
-            'POST api/register' => 'throttle:register',
-            'POST api/register/check-email' => 'throttle:check-email',
-            'POST api/login' => 'throttle:login',
-            'POST api/admin/login' => 'throttle:login',
+            'GET api/health' => [],
+            'GET api/skills' => ['throttle:api'],
+            'POST api/register' => ['throttle:register'],
+            'POST api/register/check-email' => ['throttle:check-email'],
+            'POST api/login' => ['throttle:login'],
+            'POST api/admin/login' => ['throttle:login'],
+            'POST api/guide/ask' => ['throttle:api', 'throttle:guide'],
         ];
 
         $routesMissingAuth = [];
@@ -48,7 +49,7 @@ class Phase6SecurityAuditTest extends TestCase
                 $routeKey = "{$method} {$route->uri()}";
                 $expected = array_key_exists($routeKey, $expectedThrottle)
                     ? $expectedThrottle[$routeKey]
-                    : 'throttle:api';
+                    : ['throttle:api'];
 
                 $actualThrottle = array_values(array_filter(
                     $middleware,
@@ -56,12 +57,12 @@ class Phase6SecurityAuditTest extends TestCase
                 ));
 
                 $this->assertSame(
-                    $expected === null ? [] : [$expected],
+                    $expected,
                     $actualThrottle,
                     "Unexpected throttle middleware for [{$routeKey}].",
                 );
 
-                if (! array_key_exists($routeKey, $expectedThrottle)) {
+                if (! in_array($routeKey, $expectedPublicRoutes, true)) {
                     $this->assertContains(
                         'auth:sanctum',
                         $middleware,

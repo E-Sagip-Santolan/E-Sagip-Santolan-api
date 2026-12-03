@@ -56,6 +56,12 @@ return Application::configure(basePath: dirname(__DIR__))
 
         // 429 - rate limit exceeded
         $exceptions->render(function (ThrottleRequestsException $e, Request $request) {
+            if ($request->is('api/guide/ask')) {
+                return response()->json([
+                    'message' => 'Too many questions right now. Please wait a minute before asking again.',
+                ], 429);
+            }
+
             if ($request->is('api/*')) {
                 return response()->json(['message' => 'Too many attempts. Try again later.'], 429);
             }

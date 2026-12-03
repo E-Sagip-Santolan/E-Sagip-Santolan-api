@@ -47,5 +47,13 @@ class AppServiceProvider extends ServiceProvider
         RateLimiter::for('api', function (Request $request) {
             return Limit::perMinute(60)->by($request->user()?->id ?: $request->ip());
         });
+
+        // Limit E-Sagip Guide questions per volunteer per minute.
+        RateLimiter::for('guide', function (Request $request) {
+            $perMinute = max(1, (int) config('guide.limits.user_per_minute', 5));
+
+            return Limit::perMinute($perMinute)
+                ->by((string) ($request->user()?->id ?: $request->ip()));
+        });
     }
 }

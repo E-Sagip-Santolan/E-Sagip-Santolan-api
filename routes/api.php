@@ -8,6 +8,7 @@ use App\Http\Controllers\AttendanceController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\CommunityController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\GuideController;
 use App\Http\Controllers\OperationController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\ReportController;
@@ -121,6 +122,8 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
         Route::post('/operations/{id}/checkout', [AttendanceController::class, 'checkout'])
             ->whereNumber('id');
         Route::get('/me/attendance', [AttendanceController::class, 'history']);
+        Route::post('/guide/ask', [GuideController::class, 'ask'])
+            ->middleware('throttle:guide');
     });
 
     Route::middleware('permission:volunteer_approvals')->group(function () {
