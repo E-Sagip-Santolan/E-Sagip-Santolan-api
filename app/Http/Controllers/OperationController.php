@@ -420,13 +420,15 @@ class OperationController extends Controller
                 ]);
             }
 
+            $now = now()->utc();
             $manilaStart = $operation->starts_at->copy()->setTimezone('Asia/Manila');
             $dayStart = $manilaStart->copy()->startOfDay()->setTimezone(config('app.timezone'));
             $dayEnd = $manilaStart->copy()->addDay()->startOfDay()->setTimezone(config('app.timezone'));
             $hasSameDaySignup = $user->signups()
                 ->where('status', Signup::STATUS_SIGNED_UP)
-                ->whereHas('operation', function (Builder $operations) use ($dayStart, $dayEnd) {
-                    $operations->where('operations.status', '!=', Operation::STATUS_CANCELLED)
+                ->whereHas('operation', function (Builder $operations) use ($dayStart, $dayEnd, $now) {
+                    $operations->where('operations.status', Operation::STATUS_SCHEDULED)
+                        ->where('operations.ends_at', '>', $now)
                         ->where('operations.starts_at', '>=', $dayStart->toDateTimeString())
                         ->where('operations.starts_at', '<', $dayEnd->toDateTimeString());
                 })

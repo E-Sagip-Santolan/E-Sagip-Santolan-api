@@ -1206,7 +1206,7 @@ Errors:
 | 401 | Missing, wrong, or expired token. |
 | 403 | Caller is an admin/superadmin, disabled, or volunteer is not approved. |
 | 404 | Operation not found. |
-| 422 | Safety acknowledgment is not true, reminder version is stale, operation is not scheduled or has started, operation is full, volunteer already has a sign-up for this operation, or volunteer already has an active sign-up for another non-cancelled operation on the same Asia/Manila calendar date. |
+| 422 | Safety acknowledgment is not true, reminder version is stale, operation is not scheduled or has started, operation is full, volunteer already has a sign-up for this operation, or volunteer already has an active sign-up for another active (`scheduled` or `ongoing`) operation on the same Asia/Manila calendar date. |
 | 429 | Too many requests. |
 
 #### POST /api/operations/{id}/cancel-signup

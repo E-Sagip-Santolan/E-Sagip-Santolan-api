@@ -139,7 +139,7 @@ class OperationSignupTest extends TestCase
             ->assertJsonValidationErrors(['operation']);
     }
 
-    public function test_active_signup_on_completed_same_day_operation_blocks_another_signup(): void
+    public function test_active_signup_on_completed_same_day_operation_allows_another_signup(): void
     {
         $volunteer = $this->createVolunteer();
         $completedOperation = $this->createOperation('2026-11-29 08:00:00', Operation::STATUS_COMPLETED);
@@ -151,12 +151,13 @@ class OperationSignupTest extends TestCase
                 'safety_acknowledged' => true,
                 'reminder_version' => '1.0',
             ])
-            ->assertUnprocessable()
-            ->assertJsonValidationErrors(['operation']);
+            ->assertCreated()
+            ->assertJsonPath('data.operation_id', $nextOperation->id);
 
-        $this->assertDatabaseMissing('signups', [
+        $this->assertDatabaseHas('signups', [
             'operation_id' => $nextOperation->id,
             'user_id' => $volunteer->id,
+            'status' => Signup::STATUS_SIGNED_UP,
         ]);
     }
 
