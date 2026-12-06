@@ -36,6 +36,7 @@ Route::post('/admin/login', [AuthController::class, 'adminLogin'])
 
 Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
     Route::post('/logout', [AuthController::class, 'logout']);
+    Route::post('/logout-all', [AuthController::class, 'logoutAll']);
     Route::get('/me', [ProfileController::class, 'show']);
     Route::put('/me', [ProfileController::class, 'update']);
     Route::post('/me/resubmit', [ProfileController::class, 'resubmit']);

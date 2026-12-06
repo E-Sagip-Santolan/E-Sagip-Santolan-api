@@ -15,7 +15,9 @@ This file is the contract between the backend (Palagam) and the two frontends (S
 |---|---|---|
 | `Accept` | `application/json` | Every request |
 | `Content-Type` | `application/json` | Requests with a body |
-| `Authorization` | `Bearer <token>` | Every endpoint except health, skills, register, and the two login routes |
+| `Authorization` | `Bearer <token>` | Every endpoint except health, skills, register, and the two login routes (Sanctum tokens expire after 7 days by default via `SANCTUM_EXPIRATION_MINUTES`) |
+
+All `/api/*` responses include hardening headers (`X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `Permissions-Policy`) and `Cache-Control: no-store, private` (except public lookups like `GET /api/skills`).
 
 ### CSV exports
 
@@ -66,7 +68,7 @@ Error:
 
 ### Activity logging
 
-Every sign-in (`POST /api/login`, `POST /api/admin/login`) and every admin action (`approve`, `reject`, `archive`, `reactivate`, `restore`, `create admin`, `update admin`, create/update/cancel/complete/archive/unarchive operation, remove signup, or Phase 4 attendance action) writes a row to `activity_logs` with `user_id`, `action`, `module`, `details`, `ip_address`, and `created_at`. Volunteer actions add `volunteer_archived`, `volunteer_reactivated`, `account_deletion_requested`, and `volunteer_restored` in module `volunteers`. Phase 3 actions use `operation_created`, `operation_updated`, `operation_cancelled`, `operation_completed`, and `signup_removed` (v1.2 adds `operation_archived` and `operation_unarchived`). Phase 4 actions use `attendance_confirmed`, `attendance_rejected`, `attendance_manual`, and `checkin_code_regenerated` in module `Attendance`. Phase 5 report exports use `report_exported` in module `Reports`; Community actions use `community_created`, `community_published`, `community_archived`, `content_updated`, and `content_deleted` in module `Community`. Passwords and tokens are never logged.
+Every sign-in (`POST /api/login`, `POST /api/admin/login`), `POST /api/logout-all` (`logout_all`), and every admin action (`approve`, `reject`, `archive`, `reactivate`, `restore`, `create admin`, `update admin`, create/update/cancel/complete/archive/unarchive operation, remove signup, or Phase 4 attendance action) writes a row to `activity_logs` with `user_id`, `action`, `module`, `details`, `ip_address`, and `created_at`. Volunteer actions add `volunteer_archived`, `volunteer_reactivated`, `account_deletion_requested`, and `volunteer_restored` in module `volunteers`. Phase 3 actions use `operation_created`, `operation_updated`, `operation_cancelled`, `operation_completed`, and `signup_removed` (v1.2 adds `operation_archived` and `operation_unarchived`). Phase 4 actions use `attendance_confirmed`, `attendance_rejected`, `attendance_manual`, and `checkin_code_regenerated` in module `Attendance`. Phase 5 report exports use `report_exported` in module `Reports`; Community actions use `community_created`, `community_published`, `community_archived`, `content_updated`, and `content_deleted` in module `Community`. Passwords and tokens are never logged.
 
 ### Roles, statuses, and permissions
 
@@ -135,6 +137,7 @@ Every endpoint below can return `429`. Every protected endpoint can return `401`
 | POST | `/api/login` | Public | Volunteer login (mobile) — logs sign-in with IP |
 | POST | `/api/admin/login` | Public | Admin and superadmin login (web) — logs sign-in with IP |
 | POST | `/api/logout` | Any logged-in user | Revoke the current Sanctum token |
+| POST | `/api/logout-all` | Any logged-in user | Revoke all active Sanctum tokens across all devices — logs `logout_all` with IP |
 | GET | `/api/me` | Any logged-in user | Get own profile |
 | PUT | `/api/me` | Any logged-in user | Update own profile |
 | POST | `/api/me/resubmit` | Rejected active volunteer | Update registration details/ID and resubmit for approval (`status: pending`) |
@@ -437,6 +440,25 @@ Success (200):
 {
   "data": null,
   "message": "Logged out."
+}
+```
+
+Errors: `401`, `429`.
+
+---
+
+### POST /api/logout-all
+
+Who: any logged-in user (`volunteer`, `admin`, or `superadmin`). No body. Revokes **all** active Sanctum tokens belonging to the authenticated user across every device and writes a `logout_all` entry in `activity_logs` (`module: "auth"`) with the IP address.
+
+Success (200):
+
+```json
+{
+  "data": {
+    "revoked_tokens": 2
+  },
+  "message": "Logged out from all devices."
 }
 ```
 

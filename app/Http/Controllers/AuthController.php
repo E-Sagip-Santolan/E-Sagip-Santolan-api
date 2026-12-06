@@ -225,4 +225,32 @@ class AuthController extends Controller
             'message' => 'Logged out.',
         ], 200);
     }
+
+    /**
+     * Revoke all active Sanctum tokens for the authenticated user across every device.
+     */
+    public function logoutAll(Request $request): JsonResponse
+    {
+        $user = $request->user();
+
+        if (! $user instanceof User) {
+            return response()->json(['message' => 'Unauthenticated.'], 401);
+        }
+
+        $revokedCount = (int) $user->tokens()->delete();
+
+        ActivityLogger::log(
+            $user,
+            'logout_all',
+            'auth',
+            "Signed out from all devices ({$revokedCount} session(s) revoked).",
+        );
+
+        return response()->json([
+            'data' => [
+                'revoked_tokens' => $revokedCount,
+            ],
+            'message' => 'Logged out from all devices.',
+        ], 200);
+    }
 }
