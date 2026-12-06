@@ -726,7 +726,7 @@ Errors: `401`, `403`, `429`.
 
 ### GET /api/volunteers/{id}/id-document
 
-Who: `admin` with `volunteer_approvals`, or `superadmin`. Streams the volunteer's private valid ID image (`image/jpeg` or `image/png`) with `Cache-Control: private, no-store` and writes an `activity_logs` entry (`action: "volunteer_id_viewed"`, `module: "volunteers"`) including the request IP address. Volunteers and unauthorized admins receive `403`.
+Who: `admin` with `volunteer_approvals`, or `superadmin`. Decrypts and streams the volunteer's AES-256 encrypted valid ID image (`image/jpeg` or `image/png`) with `Cache-Control: no-store, private` and writes an `activity_logs` entry (`action: "volunteer_id_viewed"`, `module: "volunteers"`) including the request IP address. Volunteers and unauthorized admins receive `403`.
 
 Success (200): Raw binary image (`Content-Type: image/jpeg` or `image/png`).
 

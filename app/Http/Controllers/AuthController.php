@@ -43,7 +43,7 @@ class AuthController extends Controller
     {
         $data = $request->validated();
         $idFile = $request->file('valid_id');
-        $idDocumentData = base64_encode($idFile->get());
+        $idDocumentData = VolunteerProfile::encryptDocumentBinary($idFile->get());
         $idDocumentMime = $idFile->getMimeType() ?: 'image/jpeg';
         $idDocumentSize = (int) $idFile->getSize();
 

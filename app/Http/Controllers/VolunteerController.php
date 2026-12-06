@@ -401,9 +401,9 @@ class VolunteerController extends Controller
             return response()->json(['message' => 'Not found.'], 404);
         }
 
-        $binary = base64_decode($profile->id_document_data, true);
+        $binary = $profile->decodeIdDocumentBinary();
 
-        if ($binary === false) {
+        if ($binary === null) {
             return response()->json(['message' => 'Not found.'], 404);
         }
 
