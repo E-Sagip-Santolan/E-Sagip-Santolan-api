@@ -22,23 +22,29 @@ class VolunteerController extends Controller
     public function index(ListVolunteersRequest $request): JsonResponse
     {
         $filters = $request->validated();
+        $showDeleted = ! empty($filters['deleted']);
         $showArchived = ! empty($filters['archived']);
 
         $query = User::query()
             ->where('role', User::ROLE_VOLUNTEER)
-            ->whereNull('deleted_at')
             ->with([
                 'volunteerProfile:id,user_id,contact_number,address_area,birthdate,is_resident,availability,training,id_document_mime,id_document_size,id_document_uploaded_at',
                 'skills',
             ]);
 
-        if ($showArchived) {
-            $query->whereNotNull('archived_at')
+        if ($showDeleted) {
+            $query->whereNotNull('deleted_at')
+                ->whereNull('anonymized_at')
+                ->orderByDesc('deleted_at')
+                ->orderByDesc('id');
+        } elseif ($showArchived) {
+            $query->whereNull('deleted_at')
+                ->whereNotNull('archived_at')
                 ->orderByDesc('archived_at')
                 ->orderByDesc('id');
         } else {
-            $query->whereNull('archived_at')
-                ->latest('id');
+            $query->whereNull('deleted_at')
+                ->whereNull('archived_at');
         }
 
         if (! empty($filters['status'])) {
@@ -67,7 +73,9 @@ class VolunteerController extends Controller
             });
         }
 
-        $this->applyPriorityOrder($query);
+        if (! $showDeleted && ! $showArchived) {
+            $this->applyPriorityOrder($query);
+        }
 
         $perPage = (int) ($filters['per_page'] ?? 15);
         $volunteers = $query->paginate($perPage);
@@ -120,8 +128,8 @@ class VolunteerController extends Controller
     {
         $counts = User::query()
             ->where('role', User::ROLE_VOLUNTEER)
-            ->whereNull('archived_at')
             ->whereNull('deleted_at')
+            ->whereNull('archived_at')
             ->select('status', DB::raw('COUNT(*) as total'))
             ->groupBy('status')
             ->pluck('total', 'status');
@@ -323,6 +331,64 @@ class VolunteerController extends Controller
             return response()->json([
                 'data' => new VolunteerResource($volunteer),
                 'message' => 'Volunteer reactivated.',
+            ], 200);
+        });
+    }
+
+    /**
+     * Restore a soft-deleted volunteer within the 60-day recovery window.
+     */
+    public function restore(Request $request, int $id): JsonResponse
+    {
+        return DB::transaction(function () use ($request, $id): JsonResponse {
+            $volunteer = User::query()
+                ->where('role', User::ROLE_VOLUNTEER)
+                ->lockForUpdate()
+                ->find($id);
+
+            if (! $volunteer) {
+                return response()->json(['message' => 'Not found.'], 404);
+            }
+
+            if ($volunteer->isAnonymized()) {
+                return response()->json([
+                    'message' => 'Anonymized volunteer accounts cannot be restored.',
+                ], 409);
+            }
+
+            if (! $volunteer->isSoftDeleted()) {
+                return response()->json([
+                    'message' => 'Volunteer account is not soft-deleted.',
+                ], 409);
+            }
+
+            if (! $volunteer->canBeRestored()) {
+                return response()->json([
+                    'message' => 'The 60-day recovery window has expired for this account.',
+                ], 409);
+            }
+
+            $volunteer->forceFill([
+                'deleted_at' => null,
+                'deletion_requested_at' => null,
+                'archived_at' => null,
+                'archive_reason' => null,
+                'is_active' => true,
+                'last_login_at' => now(),
+            ])->save();
+
+            ActivityLogger::log(
+                $request->user(),
+                'volunteer_restored',
+                'volunteers',
+                "Restored soft-deleted volunteer #{$volunteer->id} ({$volunteer->email}).",
+            );
+
+            $volunteer->load(['volunteerProfile', 'skills']);
+
+            return response()->json([
+                'data' => new VolunteerResource($volunteer),
+                'message' => 'Volunteer account restored.',
             ], 200);
         });
     }

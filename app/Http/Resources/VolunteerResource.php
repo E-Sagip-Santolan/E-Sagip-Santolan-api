@@ -34,6 +34,9 @@ class VolunteerResource extends JsonResource
             'last_login_at' => $this->last_login_at?->toIso8601String(),
             'archived_at' => $this->archived_at?->toIso8601String(),
             'archive_reason' => $this->archive_reason,
+            'deleted_at' => $this->deleted_at?->toIso8601String(),
+            'deletion_requested_at' => $this->deletion_requested_at?->toIso8601String(),
+            'anonymized_at' => $this->anonymized_at?->toIso8601String(),
             'skills' => SkillResource::collection($this->skills),
             'created_at' => $this->created_at?->toIso8601String(),
         ];

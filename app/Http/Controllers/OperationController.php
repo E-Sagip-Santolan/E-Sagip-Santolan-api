@@ -368,8 +368,7 @@ class OperationController extends Controller
             $query->orderByDesc('operations.archived_at')
                 ->orderByDesc('operations.id');
         } else {
-            $query->orderBy('operations.starts_at')
-                ->orderBy('operations.id');
+            $this->applyPriorityOrder($query, $now);
         }
 
         $operations = $query->paginate($perPage, ['operations.*'], 'page', $page);
@@ -767,6 +766,8 @@ class OperationController extends Controller
                 [Operation::STATUS_CANCELLED],
             )
             ->orderBy('operations.id');
+    }
+
     private function setArchivedState(Request $request, int $id, bool $shouldArchive): JsonResponse
     {
         $admin = $request->user();

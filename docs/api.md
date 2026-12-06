@@ -66,7 +66,7 @@ Error:
 
 ### Activity logging
 
-Every sign-in (`POST /api/login`, `POST /api/admin/login`) and every admin action (`approve`, `reject`, `archive`, `reactivate`, `create admin`, `update admin`, create/update/cancel/complete/archive/unarchive operation, remove signup, or Phase 4 attendance action) writes a row to `activity_logs` with `user_id`, `action`, `module`, `details`, `ip_address`, and `created_at`. Volunteer actions add `volunteer_archived` and `volunteer_reactivated` in module `volunteers`. Phase 3 actions use `operation_created`, `operation_updated`, `operation_cancelled`, `operation_completed`, and `signup_removed` (v1.2 adds `operation_archived` and `operation_unarchived`). Phase 4 actions use `attendance_confirmed`, `attendance_rejected`, `attendance_manual`, and `checkin_code_regenerated` in module `Attendance`. Phase 5 report exports use `report_exported` in module `Reports`; Community actions use `community_created`, `community_published`, `community_archived`, `content_updated`, and `content_deleted` in module `Community`. Passwords and tokens are never logged.
+Every sign-in (`POST /api/login`, `POST /api/admin/login`) and every admin action (`approve`, `reject`, `archive`, `reactivate`, `restore`, `create admin`, `update admin`, create/update/cancel/complete/archive/unarchive operation, remove signup, or Phase 4 attendance action) writes a row to `activity_logs` with `user_id`, `action`, `module`, `details`, `ip_address`, and `created_at`. Volunteer actions add `volunteer_archived`, `volunteer_reactivated`, `account_deletion_requested`, and `volunteer_restored` in module `volunteers`. Phase 3 actions use `operation_created`, `operation_updated`, `operation_cancelled`, `operation_completed`, and `signup_removed` (v1.2 adds `operation_archived` and `operation_unarchived`). Phase 4 actions use `attendance_confirmed`, `attendance_rejected`, `attendance_manual`, and `checkin_code_regenerated` in module `Attendance`. Phase 5 report exports use `report_exported` in module `Reports`; Community actions use `community_created`, `community_published`, `community_archived`, `content_updated`, and `content_deleted` in module `Community`. Passwords and tokens are never logged.
 
 ### Roles, statuses, and permissions
 
@@ -138,6 +138,7 @@ Every endpoint below can return `429`. Every protected endpoint can return `401`
 | GET | `/api/me` | Any logged-in user | Get own profile |
 | PUT | `/api/me` | Any logged-in user | Update own profile |
 | POST | `/api/me/resubmit` | Rejected active volunteer | Update registration details/ID and resubmit for approval (`status: pending`) |
+| POST | `/api/me/deactivate` | Active volunteer | Self-deactivate / soft-delete own account (60-day recovery window) — logs action with IP |
 | GET | `/api/volunteers` | Admin with `volunteer_approvals`, or `superadmin` | List and filter volunteers (includes contact details & `has_valid_id`) |
 | GET | `/api/volunteers/summary` | Admin with `volunteer_approvals`, or `superadmin` | Volunteer counts by status |
 | GET | `/api/volunteers/{id}/id-document` | Admin with `volunteer_approvals`, or `superadmin` | Stream volunteer's private valid ID image — logs `volunteer_id_viewed` with IP |
@@ -145,6 +146,7 @@ Every endpoint below can return `429`. Every protected endpoint can return `401`
 | POST | `/api/volunteers/{id}/reject` | Admin with `volunteer_approvals`, or `superadmin` | Reject a pending volunteer (reason optional) — logs action with IP |
 | POST | `/api/volunteers/{id}/archive` | Admin with `volunteer_approvals`, or `superadmin` | Archive a volunteer account and revoke active tokens — logs action with IP |
 | POST | `/api/volunteers/{id}/reactivate` | Admin with `volunteer_approvals`, or `superadmin` | Reactivate an archived volunteer account — logs action with IP |
+| POST | `/api/volunteers/{id}/restore` | Admin with `volunteer_approvals`, or `superadmin` | Restore a soft-deleted volunteer within the 60-day recovery window — logs action with IP |
 | GET | `/api/admins` | `superadmin` only | List admin accounts |
 | POST | `/api/admins` | `superadmin` only | Create an admin account — logs action with IP |
 | PUT | `/api/admins/{id}` | `superadmin` only | Edit an admin (`name`, `role`, `permissions`, `is_active`) — logs action with IP |
@@ -557,6 +559,36 @@ Errors:
 
 ---
 
+### POST /api/me/deactivate
+
+Who: active, non-archived, non-deleted **volunteers** only. Requires current `password` confirmation. Soft-deletes the account (`is_active = false`, `deleted_at = now()`, `deletion_requested_at = now()`), cancels any future scheduled operation sign-ups to free slots, revokes all Sanctum tokens, and logs `account_deletion_requested` in module `volunteers` with the request IP. Accounts can be restored by an admin within 60 days before permanent RA 10173 PII anonymization.
+
+Request:
+
+```json
+{
+  "password": "Password123"
+}
+```
+
+Success (200):
+
+```json
+{
+  "data": {
+    "id": 12,
+    "deleted_at": "2026-12-06T16:10:00+00:00",
+    "recovery_deadline": "2027-02-04T16:10:00+00:00",
+    "cancelled_future_signups": 1
+  },
+  "message": "Account deactivated. You have 60 days to request recovery from BDRRMC before personal data is permanently anonymized."
+}
+```
+
+Errors: `401`, `403` (caller is admin/superadmin or inactive/archived), `409` (already deactivated), `422` (missing or wrong password), `429`.
+
+---
+
 ### GET /api/volunteers
 
 Who: `admin` with `volunteer_approvals`, or `superadmin`. Contact details (`email`, `contact_number`, `address_area`) are visible only to authorized admins; volunteers receive `403`.
@@ -571,6 +603,7 @@ Query parameters (all optional):
 | `address_area` | `Zone 1` | Matches `address_area` (case-insensitive) |
 | `search` | `juan` | Matches `name`, `email`, or `contact_number` |
 | `archived` | `true` | Boolean (`true`/`false`, default `false`). When `true`, lists archived volunteers newest `archived_at` first. |
+| `deleted` | `true` | Boolean (`true`/`false`, default `false`). When `true`, lists soft-deleted (non-anonymized) volunteers newest `deleted_at` first. Cannot be combined with `archived=true`. |
 | `page` | `1` | Page number (default `1`) |
 | `per_page` | `15` | Page size (default `15`, max `50`) |
 
@@ -578,7 +611,6 @@ Example: `GET /api/volunteers?status=pending&skill=1&availability=available&page
 
 Default sort order: `pending` first (oldest application first), then `approved` (newest first), then `rejected` (newest first).
 
-Success (200):
 Default list excludes archived and soft-deleted volunteers. Success (200):
 
 ```json
@@ -604,6 +636,9 @@ Default list excludes archived and soft-deleted volunteers. Success (200):
       "last_login_at": "2026-12-06T09:00:00+08:00",
       "archived_at": null,
       "archive_reason": null,
+      "deleted_at": null,
+      "deletion_requested_at": null,
+      "anonymized_at": null,
       "skills": [
         { "id": 1, "name": "First Aid", "category": "Medical" }
       ],
@@ -789,6 +824,16 @@ Who: `admin` with `volunteer_approvals`, or `superadmin`. No body. Reactivates a
 Success (200): returns the updated volunteer object (`VolunteerResource` shape) with `"message": "Volunteer reactivated."`.
 
 Errors: `401`, `403`, `404`, `409` (not archived or soft-deleted), `429`.
+
+---
+
+### POST /api/volunteers/{id}/restore
+
+Who: `admin` with `volunteer_approvals`, or `superadmin`. No body. Restores a soft-deleted volunteer account within the 60-day recovery window (`deleted_at > now - 60 days` and `anonymized_at IS NULL`), clears `deleted_at` / `deletion_requested_at`, sets `is_active = true`, refreshes `last_login_at`, and logs `volunteer_restored` in module `volunteers` with the request IP.
+
+Success (200): returns the restored volunteer object (`VolunteerResource` shape) with `"message": "Volunteer account restored."`.
+
+Errors: `401`, `403`, `404`, `409` (not soft-deleted, already anonymized, or 60-day recovery window expired), `429`.
 
 ---
 
