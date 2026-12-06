@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Http\Resources\SkillResource;
 use App\Models\Skill;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Support\Facades\Cache;
 
 class SkillController extends Controller
 {
@@ -13,11 +14,15 @@ class SkillController extends Controller
      */
     public function index(): JsonResponse
     {
-        $skills = Skill::orderBy('id')->get();
+        $skills = Cache::remember(
+            Skill::CACHE_KEY,
+            3600,
+            fn () => Skill::orderBy('id')->get(),
+        );
 
         return response()->json([
             'data' => SkillResource::collection($skills),
             'message' => 'OK',
-        ], 200);
+        ], 200)->header('Cache-Control', 'public, max-age=3600');
     }
 }
