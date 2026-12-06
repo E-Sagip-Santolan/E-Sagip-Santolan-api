@@ -222,6 +222,138 @@ class OperationViewTest extends TestCase
             ->assertJsonValidationErrors(['status', 'skill', 'per_page']);
     }
 
+    public function test_operation_list_sorts_by_priority_and_date_proximity(): void
+    {
+        // Create operations intentionally out of priority order so sorting is genuinely verified.
+        $cancelledOlder = Operation::create([
+            'title' => 'Cancelled Older',
+            'description' => 'Older cancelled op.',
+            'location' => 'Zone 1',
+            'starts_at' => now()->copy()->addDays(1),
+            'ends_at' => now()->copy()->addDays(1)->addHours(2),
+            'volunteer_slots' => 10,
+            'safety_reminder' => 'Follow coordinator instructions.',
+            'safety_reminder_version' => '1.0',
+            'status' => Operation::STATUS_CANCELLED,
+            'updated_at' => now()->copy()->subHours(5),
+        ]);
+        $cancelledNewer = Operation::create([
+            'title' => 'Cancelled Newer',
+            'description' => 'Newer cancelled op.',
+            'location' => 'Zone 2',
+            'starts_at' => now()->copy()->addDays(2),
+            'ends_at' => now()->copy()->addDays(2)->addHours(2),
+            'volunteer_slots' => 10,
+            'safety_reminder' => 'Follow coordinator instructions.',
+            'safety_reminder_version' => '1.0',
+            'status' => Operation::STATUS_CANCELLED,
+            'updated_at' => now()->copy()->subHour(),
+        ]);
+        // Force distinct updated_at values since Eloquent sets updated_at = now() on insert.
+        Operation::whereKey($cancelledOlder->id)->update(['updated_at' => now()->copy()->subHours(5)]);
+        Operation::whereKey($cancelledNewer->id)->update(['updated_at' => now()->copy()->subHour()]);
+
+        $completedOlder = Operation::create([
+            'title' => 'Completed Older',
+            'description' => 'Finished yesterday.',
+            'location' => 'Zone 1',
+            'starts_at' => now()->copy()->subDays(2),
+            'ends_at' => now()->copy()->subDay(),
+            'volunteer_slots' => 10,
+            'safety_reminder' => 'Follow coordinator instructions.',
+            'safety_reminder_version' => '1.0',
+            'status' => Operation::STATUS_COMPLETED,
+        ]);
+        $completedRecent = Operation::create([
+            'title' => 'Completed Recent',
+            'description' => 'Naturally ended 30 minutes ago.',
+            'location' => 'Zone 1',
+            'starts_at' => now()->copy()->subHours(3),
+            'ends_at' => now()->copy()->subMinutes(30),
+            'volunteer_slots' => 10,
+            'safety_reminder' => 'Follow coordinator instructions.',
+            'safety_reminder_version' => '1.0',
+            'status' => Operation::STATUS_SCHEDULED,
+        ]);
+
+        $scheduledLater = Operation::create([
+            'title' => 'Scheduled Later',
+            'description' => 'Starts in 3 days.',
+            'location' => 'Zone 3',
+            'starts_at' => now()->copy()->addDays(3),
+            'ends_at' => now()->copy()->addDays(3)->addHours(4),
+            'volunteer_slots' => 10,
+            'safety_reminder' => 'Follow coordinator instructions.',
+            'safety_reminder_version' => '1.0',
+            'status' => Operation::STATUS_SCHEDULED,
+        ]);
+        $scheduledSoon = Operation::create([
+            'title' => 'Scheduled Soon',
+            'description' => 'Starts in 2 hours.',
+            'location' => 'Zone 3',
+            'starts_at' => now()->copy()->addHours(2),
+            'ends_at' => now()->copy()->addHours(5),
+            'volunteer_slots' => 10,
+            'safety_reminder' => 'Follow coordinator instructions.',
+            'safety_reminder_version' => '1.0',
+            'status' => Operation::STATUS_SCHEDULED,
+        ]);
+
+        $ongoingLaterEnd = Operation::create([
+            'title' => 'Ongoing Ends Later',
+            'description' => 'Running now, ends in 4 hours.',
+            'location' => 'Covered Court',
+            'starts_at' => now()->copy()->subHours(2),
+            'ends_at' => now()->copy()->addHours(4),
+            'volunteer_slots' => 10,
+            'safety_reminder' => 'Follow coordinator instructions.',
+            'safety_reminder_version' => '1.0',
+            'status' => Operation::STATUS_SCHEDULED,
+        ]);
+        $ongoingSoonEnd = Operation::create([
+            'title' => 'Ongoing Ends Soon',
+            'description' => 'Running now, ends in 1 hour.',
+            'location' => 'Covered Court',
+            'starts_at' => now()->copy()->subHour(),
+            'ends_at' => now()->copy()->addHour(),
+            'volunteer_slots' => 10,
+            'safety_reminder' => 'Follow coordinator instructions.',
+            'safety_reminder_version' => '1.0',
+            'status' => Operation::STATUS_SCHEDULED,
+        ]);
+
+        $admin = $this->createAdminWithOperationPermission();
+        $adminResponse = $this->actingAs($admin)->getJson('/api/operations')->assertOk();
+
+        $this->assertSame(
+            [
+                $ongoingSoonEnd->id,
+                $ongoingLaterEnd->id,
+                $scheduledSoon->id,
+                $scheduledLater->id,
+                $completedRecent->id,
+                $completedOlder->id,
+                $cancelledNewer->id,
+                $cancelledOlder->id,
+            ],
+            array_column($adminResponse->json('data'), 'id'),
+        );
+
+        // Volunteers should see only ongoing then scheduled in the same priority order.
+        $volunteer = $this->createVolunteer();
+        $volunteerResponse = $this->actingAs($volunteer)->getJson('/api/operations')->assertOk();
+
+        $this->assertSame(
+            [
+                $ongoingSoonEnd->id,
+                $ongoingLaterEnd->id,
+                $scheduledSoon->id,
+                $scheduledLater->id,
+            ],
+            array_column($volunteerResponse->json('data'), 'id'),
+        );
+    }
+
     protected function tearDown(): void
     {
         Carbon::setTestNow();

@@ -571,6 +571,8 @@ Query parameters (all optional):
 
 Example: `GET /api/volunteers?status=pending&skill=1&availability=available&page=1`
 
+Default sort order: `pending` first (oldest application first), then `approved` (newest first), then `rejected` (newest first).
+
 Success (200):
 
 ```json
@@ -914,7 +916,7 @@ Query parameters (all optional):
 | `page` | `1` | Page number (default `1`). |
 | `per_page` | `15` | Page size (default `15`, max `50`). |
 
-Volunteers receive only `scheduled` and `ongoing` operations. Admins receive all operation states. Each item uses the Operation object shape above.
+Volunteers receive only `scheduled` and `ongoing` operations. Admins receive all operation states. Default sort order: `ongoing` (ending soonest first), then `scheduled` (starting soonest first), then `completed` (most recently finished first), then `cancelled` (most recently cancelled first). Each item uses the Operation object shape above.
 
 Success (200):
 
