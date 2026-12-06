@@ -12,6 +12,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Illuminate\Support\Str;
 use Laravel\Sanctum\HasApiTokens;
 
 #[Fillable([
@@ -24,6 +25,12 @@ use Laravel\Sanctum\HasApiTokens;
     'approved_by',
     'approved_at',
     'is_active',
+    'last_login_at',
+    'archived_at',
+    'archive_reason',
+    'deleted_at',
+    'deletion_requested_at',
+    'anonymized_at',
 ])]
 #[Hidden(['password', 'remember_token'])]
 class User extends Authenticatable
@@ -43,6 +50,8 @@ class User extends Authenticatable
 
     public const STATUS_REJECTED = 'rejected';
 
+    public const SOFT_DELETE_RECOVERY_DAYS = 60;
+
     /**
      * Attribute casts for the model.
      *
@@ -55,6 +64,11 @@ class User extends Authenticatable
             'password' => 'hashed',
             'approved_at' => 'datetime',
             'is_active' => 'boolean',
+            'last_login_at' => 'datetime',
+            'archived_at' => 'datetime',
+            'deleted_at' => 'datetime',
+            'deletion_requested_at' => 'datetime',
+            'anonymized_at' => 'datetime',
         ];
     }
 
@@ -150,9 +164,53 @@ class User extends Authenticatable
         return $this->role === self::ROLE_VOLUNTEER;
     }
 
+    public function isArchived(): bool
+    {
+        return $this->archived_at !== null;
+    }
+
+    public function isSoftDeleted(): bool
+    {
+        return $this->deleted_at !== null;
+    }
+
+    public function isAnonymized(): bool
+    {
+        return $this->anonymized_at !== null;
+    }
+
+    public function canBeRestored(): bool
+    {
+        return $this->isSoftDeleted()
+            && ! $this->isAnonymized()
+            && $this->deleted_at->gt(now()->subDays(self::SOFT_DELETE_RECOVERY_DAYS));
+    }
+
+    /**
+     * Permanently erase personal data under RA 10173 while preserving anonymized attendance history.
+     */
+    public function anonymizePersonalData(): void
+    {
+        $this->tokens()->delete();
+        $this->skills()->detach();
+        $this->volunteerProfile()->delete();
+
+        $this->forceFill([
+            'name' => "Deleted Volunteer #{$this->id}",
+            'email' => "deleted_{$this->id}@anon.esagip.local",
+            'password' => Str::random(64),
+            'rejection_reason' => null,
+            'is_active' => false,
+            'deleted_at' => $this->deleted_at ?? now(),
+            'anonymized_at' => now(),
+        ])->save();
+    }
+
     public function isApprovedVolunteer(): bool
     {
         return $this->is_active
+            && ! $this->isArchived()
+            && ! $this->isSoftDeleted()
             && $this->isVolunteer()
             && $this->status === self::STATUS_APPROVED;
     }

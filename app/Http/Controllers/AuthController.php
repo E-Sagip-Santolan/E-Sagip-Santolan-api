@@ -109,6 +109,16 @@ class AuthController extends Controller
             return response()->json(['message' => 'Please use the admin portal to log in.'], 403);
         }
 
+        if ($user->isAnonymized()) {
+            return response()->json(['message' => 'This account has been permanently deleted.'], 403);
+        }
+
+        if ($user->isSoftDeleted()) {
+            return response()->json([
+                'message' => 'This account is scheduled for deletion. Please contact BDRRMC within 60 days to restore it.',
+            ], 403);
+        }
+
         if (! $user->is_active) {
             return response()->json(['message' => 'This account is disabled.'], 403);
         }

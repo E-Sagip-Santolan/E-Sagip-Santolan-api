@@ -42,6 +42,7 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
     Route::get('/me', [ProfileController::class, 'show']);
     Route::put('/me', [ProfileController::class, 'update']);
     Route::post('/me/resubmit', [ProfileController::class, 'resubmit']);
+    Route::post('/me/deactivate', [ProfileController::class, 'deactivate']);
 
     Route::middleware('role:admin,superadmin')->get('/admin/dashboard', [DashboardController::class, 'index']);
 
@@ -132,6 +133,7 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
         Route::get('/volunteers/{id}/id-document', [VolunteerController::class, 'idDocument'])->whereNumber('id');
         Route::post('/volunteers/{id}/approve', [VolunteerController::class, 'approve'])->whereNumber('id');
         Route::post('/volunteers/{id}/reject', [VolunteerController::class, 'reject'])->whereNumber('id');
+        Route::post('/volunteers/{id}/restore', [VolunteerController::class, 'restore'])->whereNumber('id');
     });
 
     Route::middleware('role:superadmin')->group(function () {

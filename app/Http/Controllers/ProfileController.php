@@ -2,10 +2,13 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Requests\DeactivateAccountRequest;
 use App\Http\Requests\ResubmitRegistrationRequest;
 use App\Http\Requests\UpdateProfileRequest;
 use App\Http\Resources\MeResource;
 use App\Models\ActivityLog;
+use App\Models\Operation;
+use App\Models\Signup;
 use App\Models\User;
 use App\Models\VolunteerProfile;
 use Illuminate\Http\JsonResponse;
@@ -172,5 +175,65 @@ class ProfileController extends Controller
             'data' => new MeResource($caller),
             'message' => 'Registration resubmitted. Waiting for admin approval.',
         ], 200);
+    }
+
+    /**
+     * Soft-delete a volunteer's own account (60-day recovery window before RA 10173 anonymization).
+     */
+    public function deactivate(DeactivateAccountRequest $request): JsonResponse
+    {
+        $caller = $request->user();
+
+        if (! $caller instanceof User) {
+            return response()->json(['message' => 'Unauthenticated.'], 401);
+        }
+
+        return DB::transaction(function () use ($request, $caller): JsonResponse {
+            $user = User::query()->lockForUpdate()->find($caller->id);
+
+            if (! $user || $user->isSoftDeleted()) {
+                return response()->json([
+                    'message' => 'Account is already scheduled for deletion.',
+                ], 409);
+            }
+
+            $now = now();
+
+            // Free any future scheduled operation slots held by this volunteer.
+            $cancelledFutureSignups = $user->signups()
+                ->where('status', Signup::STATUS_SIGNED_UP)
+                ->whereHas('operation', function ($query) use ($now) {
+                    $query->where('status', Operation::STATUS_SCHEDULED)
+                        ->where('starts_at', '>', $now);
+                })
+                ->update(['status' => Signup::STATUS_CANCELLED]);
+
+            $user->forceFill([
+                'is_active' => false,
+                'deleted_at' => $now,
+                'deletion_requested_at' => $now,
+            ])->save();
+
+            $user->syncOperationAvailability();
+            $user->tokens()->delete();
+
+            ActivityLog::record(
+                $user->id,
+                'account_deletion_requested',
+                'volunteers',
+                "Volunteer #{$user->id} requested account deactivation/deletion (60-day recovery window).",
+                $request->ip(),
+            );
+
+            return response()->json([
+                'data' => [
+                    'id' => $user->id,
+                    'deleted_at' => $now->toIso8601String(),
+                    'recovery_deadline' => $now->copy()->addDays(User::SOFT_DELETE_RECOVERY_DAYS)->toIso8601String(),
+                    'cancelled_future_signups' => (int) $cancelledFutureSignups,
+                ],
+                'message' => 'Account deactivated. You have 60 days to request recovery from BDRRMC before personal data is permanently anonymized.',
+            ], 200);
+        });
     }
 }

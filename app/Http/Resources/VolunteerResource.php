@@ -31,6 +31,9 @@ class VolunteerResource extends JsonResource
             'training' => $this->volunteerProfile?->training,
             'has_valid_id' => $this->volunteerProfile?->id_document_uploaded_at !== null,
             'id_document_uploaded_at' => $this->volunteerProfile?->id_document_uploaded_at?->toIso8601String(),
+            'deleted_at' => $this->deleted_at?->toIso8601String(),
+            'deletion_requested_at' => $this->deletion_requested_at?->toIso8601String(),
+            'anonymized_at' => $this->anonymized_at?->toIso8601String(),
             'skills' => SkillResource::collection($this->skills),
             'created_at' => $this->created_at?->toIso8601String(),
         ];

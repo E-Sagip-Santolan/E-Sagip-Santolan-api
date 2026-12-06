@@ -37,6 +37,8 @@ class DashboardController extends Controller
         $approvalQueue = User::query()
             ->where('role', User::ROLE_VOLUNTEER)
             ->where('status', User::STATUS_PENDING)
+            ->whereNull('deleted_at')
+            ->whereNull('archived_at')
             ->with(['skills:id,name,category'])
             ->orderBy('created_at')
             ->orderBy('id')
@@ -91,11 +93,15 @@ class DashboardController extends Controller
                     ->where('role', User::ROLE_VOLUNTEER)
                     ->where('status', User::STATUS_APPROVED)
                     ->where('is_active', true)
+                    ->whereNull('deleted_at')
+                    ->whereNull('archived_at')
                     ->count(),
                 'active_operations' => (clone $activeOperations)->count(),
                 'pending_approvals' => User::query()
                     ->where('role', User::ROLE_VOLUNTEER)
                     ->where('status', User::STATUS_PENDING)
+                    ->whereNull('deleted_at')
+                    ->whereNull('archived_at')
                     ->count(),
                 'confirmed_attendance' => Attendance::query()
                     ->where('status', Attendance::STATUS_CONFIRMED)
