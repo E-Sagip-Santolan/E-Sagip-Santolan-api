@@ -134,6 +134,8 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
         Route::get('/volunteers/{id}/id-document', [VolunteerController::class, 'idDocument'])->whereNumber('id');
         Route::post('/volunteers/{id}/approve', [VolunteerController::class, 'approve'])->whereNumber('id');
         Route::post('/volunteers/{id}/reject', [VolunteerController::class, 'reject'])->whereNumber('id');
+        Route::post('/volunteers/{id}/archive', [VolunteerController::class, 'archive'])->whereNumber('id');
+        Route::post('/volunteers/{id}/reactivate', [VolunteerController::class, 'reactivate'])->whereNumber('id');
     });
 
     Route::middleware('role:superadmin')->group(function () {

@@ -205,4 +205,61 @@ class VolunteerListTest extends TestCase
             ->assertJsonPath('message', 'The given data was invalid.')
             ->assertJsonValidationErrors(['status', 'skill', 'availability', 'per_page']);
     }
+
+    public function test_volunteers_list_sorts_by_priority_pending_oldest_then_approved_then_rejected(): void
+    {
+        // Create volunteers out of priority order with explicit timestamps.
+        $rejectedOlder = $this->createVolunteer([
+            'name' => 'Rejected Older',
+            'status' => User::STATUS_REJECTED,
+            'created_at' => now()->subDays(5),
+        ]);
+        $rejectedNewer = $this->createVolunteer([
+            'name' => 'Rejected Newer',
+            'status' => User::STATUS_REJECTED,
+            'created_at' => now()->subDays(2),
+        ]);
+        $approvedOlder = $this->createVolunteer([
+            'name' => 'Approved Older',
+            'status' => User::STATUS_APPROVED,
+            'created_at' => now()->subDays(4),
+        ]);
+        $approvedNewer = $this->createVolunteer([
+            'name' => 'Approved Newer',
+            'status' => User::STATUS_APPROVED,
+            'created_at' => now()->subDay(),
+        ]);
+        $pendingNewer = $this->createVolunteer([
+            'name' => 'Pending Newer',
+            'status' => User::STATUS_PENDING,
+            'created_at' => now()->subHours(2),
+        ]);
+        $pendingOldest = $this->createVolunteer([
+            'name' => 'Pending Oldest',
+            'status' => User::STATUS_PENDING,
+            'created_at' => now()->subDays(3),
+        ]);
+
+        $superadmin = User::factory()->create([
+            'role' => User::ROLE_SUPERADMIN,
+            'status' => User::STATUS_APPROVED,
+            'is_active' => true,
+        ]);
+
+        Sanctum::actingAs($superadmin);
+
+        $response = $this->getJson('/api/volunteers')->assertOk();
+
+        $this->assertSame(
+            [
+                $pendingOldest->id,
+                $pendingNewer->id,
+                $approvedNewer->id,
+                $approvedOlder->id,
+                $rejectedNewer->id,
+                $rejectedOlder->id,
+            ],
+            array_column($response->json('data'), 'id'),
+        );
+    }
 }

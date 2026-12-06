@@ -66,7 +66,7 @@ Error:
 
 ### Activity logging
 
-Every sign-in (`POST /api/login`, `POST /api/admin/login`) and every admin action (`approve`, `reject`, `create admin`, `update admin`, create/update/cancel/complete/archive/unarchive operation, remove signup, or Phase 4 attendance action) writes a row to `activity_logs` with `user_id`, `action`, `module`, `details`, `ip_address`, and `created_at`. Phase 3 actions use `operation_created`, `operation_updated`, `operation_cancelled`, `operation_completed`, and `signup_removed` (v1.2 adds `operation_archived` and `operation_unarchived`). Phase 4 actions use `attendance_confirmed`, `attendance_rejected`, `attendance_manual`, and `checkin_code_regenerated` in module `Attendance`. Phase 5 report exports use `report_exported` in module `Reports`; Community actions use `community_created`, `community_published`, `community_archived`, `content_updated`, and `content_deleted` in module `Community`. Passwords and tokens are never logged.
+Every sign-in (`POST /api/login`, `POST /api/admin/login`) and every admin action (`approve`, `reject`, `archive`, `reactivate`, `create admin`, `update admin`, create/update/cancel/complete/archive/unarchive operation, remove signup, or Phase 4 attendance action) writes a row to `activity_logs` with `user_id`, `action`, `module`, `details`, `ip_address`, and `created_at`. Volunteer actions add `volunteer_archived` and `volunteer_reactivated` in module `volunteers`. Phase 3 actions use `operation_created`, `operation_updated`, `operation_cancelled`, `operation_completed`, and `signup_removed` (v1.2 adds `operation_archived` and `operation_unarchived`). Phase 4 actions use `attendance_confirmed`, `attendance_rejected`, `attendance_manual`, and `checkin_code_regenerated` in module `Attendance`. Phase 5 report exports use `report_exported` in module `Reports`; Community actions use `community_created`, `community_published`, `community_archived`, `content_updated`, and `content_deleted` in module `Community`. Passwords and tokens are never logged.
 
 ### Roles, statuses, and permissions
 
@@ -143,6 +143,8 @@ Every endpoint below can return `429`. Every protected endpoint can return `401`
 | GET | `/api/volunteers/{id}/id-document` | Admin with `volunteer_approvals`, or `superadmin` | Stream volunteer's private valid ID image — logs `volunteer_id_viewed` with IP |
 | POST | `/api/volunteers/{id}/approve` | Admin with `volunteer_approvals`, or `superadmin` | Approve a pending volunteer — logs action with IP |
 | POST | `/api/volunteers/{id}/reject` | Admin with `volunteer_approvals`, or `superadmin` | Reject a pending volunteer (reason optional) — logs action with IP |
+| POST | `/api/volunteers/{id}/archive` | Admin with `volunteer_approvals`, or `superadmin` | Archive a volunteer account and revoke active tokens — logs action with IP |
+| POST | `/api/volunteers/{id}/reactivate` | Admin with `volunteer_approvals`, or `superadmin` | Reactivate an archived volunteer account — logs action with IP |
 | GET | `/api/admins` | `superadmin` only | List admin accounts |
 | POST | `/api/admins` | `superadmin` only | Create an admin account — logs action with IP |
 | PUT | `/api/admins/{id}` | `superadmin` only | Edit an admin (`name`, `role`, `permissions`, `is_active`) — logs action with IP |
@@ -568,12 +570,16 @@ Query parameters (all optional):
 | `availability` | `available` | `available`, `unavailable`, or `on_operation` |
 | `address_area` | `Zone 1` | Matches `address_area` (case-insensitive) |
 | `search` | `juan` | Matches `name`, `email`, or `contact_number` |
+| `archived` | `true` | Boolean (`true`/`false`, default `false`). When `true`, lists archived volunteers newest `archived_at` first. |
 | `page` | `1` | Page number (default `1`) |
 | `per_page` | `15` | Page size (default `15`, max `50`) |
 
 Example: `GET /api/volunteers?status=pending&skill=1&availability=available&page=1`
 
+Default sort order: `pending` first (oldest application first), then `approved` (newest first), then `rejected` (newest first).
+
 Success (200):
+Default list excludes archived and soft-deleted volunteers. Success (200):
 
 ```json
 {
@@ -595,6 +601,9 @@ Success (200):
       "training": "Red Cross Basic First Aid (2025)",
       "has_valid_id": true,
       "id_document_uploaded_at": "2026-11-20T09:15:00+08:00",
+      "last_login_at": "2026-12-06T09:00:00+08:00",
+      "archived_at": null,
+      "archive_reason": null,
       "skills": [
         { "id": 1, "name": "First Aid", "category": "Medical" }
       ],
@@ -752,6 +761,34 @@ Success (200):
 ```
 
 Errors: same as approve. A `reason` over 255 characters returns `422`.
+
+---
+
+### POST /api/volunteers/{id}/archive
+
+Who: `admin` with `volunteer_approvals`, or `superadmin`. Archives a volunteer account, sets `is_active = false`, `archived_at`, and `archive_reason` (defaults to `"admin_archived"`), revokes all Sanctum tokens for the volunteer, and writes an `activity_logs` entry (`action: "volunteer_archived"`, `module: "volunteers"`) including the IP address. Archived volunteers cannot log in.
+
+Request (optional body):
+
+```json
+{
+  "reason": "inactivity_12m"
+}
+```
+
+Success (200): returns the updated volunteer object (`VolunteerResource` shape) with `"message": "Volunteer archived."`.
+
+Errors: `401`, `403`, `404`, `409` (already archived or soft-deleted), `422` (`reason` over 100 chars), `429`.
+
+---
+
+### POST /api/volunteers/{id}/reactivate
+
+Who: `admin` with `volunteer_approvals`, or `superadmin`. No body. Reactivates an archived volunteer by clearing `archived_at` and `archive_reason`, setting `is_active = true`, refreshing `last_login_at`, and writing an `activity_logs` entry (`action: "volunteer_reactivated"`, `module: "volunteers"`) including the IP address.
+
+Success (200): returns the updated volunteer object (`VolunteerResource` shape) with `"message": "Volunteer reactivated."`.
+
+Errors: `401`, `403`, `404`, `409` (not archived or soft-deleted), `429`.
 
 ---
 

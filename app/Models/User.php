@@ -24,6 +24,12 @@ use Laravel\Sanctum\HasApiTokens;
     'approved_by',
     'approved_at',
     'is_active',
+    'last_login_at',
+    'archived_at',
+    'archive_reason',
+    'deleted_at',
+    'deletion_requested_at',
+    'anonymized_at',
 ])]
 #[Hidden(['password', 'remember_token'])]
 class User extends Authenticatable
@@ -55,6 +61,11 @@ class User extends Authenticatable
             'password' => 'hashed',
             'approved_at' => 'datetime',
             'is_active' => 'boolean',
+            'last_login_at' => 'datetime',
+            'archived_at' => 'datetime',
+            'deleted_at' => 'datetime',
+            'deletion_requested_at' => 'datetime',
+            'anonymized_at' => 'datetime',
         ];
     }
 
@@ -150,9 +161,16 @@ class User extends Authenticatable
         return $this->role === self::ROLE_VOLUNTEER;
     }
 
+    public function isArchived(): bool
+    {
+        return $this->archived_at !== null;
+    }
+
     public function isApprovedVolunteer(): bool
     {
         return $this->is_active
+            && ! $this->isArchived()
+            && $this->deleted_at === null
             && $this->isVolunteer()
             && $this->status === self::STATUS_APPROVED;
     }
