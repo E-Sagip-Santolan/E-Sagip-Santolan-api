@@ -60,7 +60,7 @@ Error:
 
 ### Rate limiting
 
-- `POST /api/login` and `POST /api/admin/login`: **5 attempts per minute** per email + IP address.
+- `POST /api/login` and `POST /api/admin/login`: **5 attempts per minute** per email + IP address, plus a **cross-IP account lockout** after **5 consecutive failed password checks** (locks that email across all IPs for **15 minutes** via `LOGIN_LOCKOUT_MAX_ATTEMPTS` / `LOGIN_LOCKOUT_MINUTES` and returns `429` with a `Retry-After` header).
 - `POST /api/register`: **5 attempts per minute** per IP address.
 - Authenticated API endpoints: **60 requests per minute** per user (or IP).
 - `POST /api/guide/ask`: **5 questions per minute** and **30 questions per day** per volunteer (plus a global daily Gemini quota of 300/day; exceeding the global cap falls back to keyword/fixed responses instead of calling Gemini).
@@ -68,7 +68,7 @@ Error:
 
 ### Activity logging
 
-Every sign-in (`POST /api/login`, `POST /api/admin/login`), `POST /api/logout-all` (`logout_all`), `POST /api/me/change-password` (`password_changed`), and every admin action (`approve`, `reject`, `archive`, `reactivate`, `restore`, `create admin`, `update admin`, create/update/cancel/complete/archive/unarchive operation, remove signup, or Phase 4 attendance action) writes a row to `activity_logs` with `user_id`, `action`, `module`, `details`, `ip_address`, and `created_at`. Volunteer actions add `volunteer_archived`, `volunteer_reactivated`, `account_deletion_requested`, and `volunteer_restored` in module `volunteers`. Phase 3 actions use `operation_created`, `operation_updated`, `operation_cancelled`, `operation_completed`, and `signup_removed` (v1.2 adds `operation_archived` and `operation_unarchived`). Phase 4 actions use `attendance_confirmed`, `attendance_rejected`, `attendance_manual`, and `checkin_code_regenerated` in module `Attendance`. Phase 5 report exports use `report_exported` in module `Reports`; Community actions use `community_created`, `community_published`, `community_archived`, `content_updated`, and `content_deleted` in module `Community`. Passwords and tokens are never logged.
+Every sign-in (`POST /api/login`, `POST /api/admin/login`), `POST /api/logout-all` (`logout_all`), `POST /api/me/change-password` (`password_changed`), account lockout (`login_locked`), and every admin action (`approve`, `reject`, `archive`, `reactivate`, `restore`, `create admin`, `update admin`, create/update/cancel/complete/archive/unarchive operation, remove signup, or Phase 4 attendance action) writes a row to `activity_logs` with `user_id`, `action`, `module`, `details`, `ip_address`, and `created_at`. Volunteer actions add `volunteer_archived`, `volunteer_reactivated`, `account_deletion_requested`, and `volunteer_restored` in module `volunteers`. Phase 3 actions use `operation_created`, `operation_updated`, `operation_cancelled`, `operation_completed`, and `signup_removed` (v1.2 adds `operation_archived` and `operation_unarchived`). Phase 4 actions use `attendance_confirmed`, `attendance_rejected`, `attendance_manual`, and `checkin_code_regenerated` in module `Attendance`. Phase 5 report exports use `report_exported` in module `Reports`; Community actions use `community_created`, `community_published`, `community_archived`, `content_updated`, and `content_deleted` in module `Community`. Passwords and tokens are never logged.
 
 ### Roles, statuses, and permissions
 
@@ -382,7 +382,7 @@ Errors:
 | 401 | `{ "message": "Invalid email or password." }` |
 | 403 | `{ "message": "Please use the admin portal to log in." }` (admin/superadmin on mobile login) or `{ "message": "This account is disabled." }` (`is_active: false`) |
 | 422 | `{ "message": "The given data was invalid.", "errors": { "email": ["The email field is required."] } }` |
-| 429 | `{ "message": "Too many attempts. Try again later." }` |
+| 429 | `{ "message": "Too many attempts. Try again later." }` or `{ "message": "Too many failed sign-in attempts. Please try again in 15 minute(s)." }` (with `Retry-After` header) |
 
 ---
 
@@ -428,7 +428,7 @@ Errors:
 | 401 | `{ "message": "Invalid email or password." }` |
 | 403 | `{ "message": "This account has no access to the admin portal." }` (a volunteer, or an admin with `is_active: false`) |
 | 422 | `{ "message": "The given data was invalid.", "errors": { "password": ["The password field is required."] } }` |
-| 429 | `{ "message": "Too many attempts. Try again later." }` |
+| 429 | `{ "message": "Too many attempts. Try again later." }` or `{ "message": "Too many failed sign-in attempts. Please try again in 15 minute(s)." }` (with `Retry-After` header) |
 
 ---
 

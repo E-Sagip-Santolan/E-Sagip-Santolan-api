@@ -6,9 +6,11 @@ use App\Http\Requests\CheckEmailRequest;
 use App\Http\Requests\LoginRequest;
 use App\Http\Requests\RegisterRequest;
 use App\Http\Resources\UserResource;
+use App\Models\ActivityLog;
 use App\Models\User;
 use App\Models\VolunteerProfile;
 use App\Services\ActivityLogger;
+use App\Services\LoginLockout;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -16,6 +18,9 @@ use Illuminate\Support\Facades\Hash;
 
 class AuthController extends Controller
 {
+    public function __construct(
+        private readonly LoginLockout $loginLockout,
+    ) {}
     /**
      * Check whether an email address is available during registration step 1.
      */
@@ -100,9 +105,18 @@ class AuthController extends Controller
      */
     public function login(LoginRequest $request): JsonResponse
     {
-        $user = $this->attemptCredentials($request->validated());
+        $credentials = $request->validated();
+        $email = strtolower(trim($credentials['email']));
+
+        if (($retryAfter = $this->loginLockout->secondsRemaining($email)) > 0) {
+            return $this->lockoutResponse($retryAfter);
+        }
+
+        $user = $this->attemptCredentials($credentials);
 
         if (! $user) {
+            $this->recordFailedLoginAttempt($request, $email);
+
             return response()->json(['message' => 'Invalid email or password.'], 401);
         }
 
@@ -138,6 +152,11 @@ class AuthController extends Controller
     {
         $credentials = $request->validated();
         $email = strtolower(trim($credentials['email']));
+
+        if (($retryAfter = $this->loginLockout->secondsRemaining($email)) > 0) {
+            return $this->lockoutResponse($retryAfter);
+        }
+
         $user = $this->attemptCredentials($credentials);
 
         if (! $user) {
@@ -147,6 +166,8 @@ class AuthController extends Controller
                 'auth',
                 "Failed admin sign-in attempt for {$email}.",
             );
+
+            $this->recordFailedLoginAttempt($request, $email);
 
             return response()->json(['message' => 'Invalid email or password.'], 401);
         }
@@ -193,6 +214,7 @@ class AuthController extends Controller
         string $action,
         string $details,
     ): JsonResponse {
+        $this->loginLockout->clear($user->email);
         $user->forceFill(['last_login_at' => now()])->save();
 
         $token = $user->createToken($tokenName)->plainTextToken;
@@ -211,6 +233,36 @@ class AuthController extends Controller
             ],
             'message' => 'Logged in.',
         ], 200);
+    }
+
+    /**
+     * Record a failed sign-in attempt and write a login_locked audit row when threshold is reached.
+     */
+    private function recordFailedLoginAttempt(Request $request, string $email): void
+    {
+        if (! $this->loginLockout->recordFailure($email)) {
+            return;
+        }
+
+        $targetUserId = User::query()->where('email', $email)->value('id');
+        $minutes = $this->loginLockout->lockoutMinutes();
+
+        ActivityLog::record(
+            $targetUserId !== null ? (int) $targetUserId : null,
+            'login_locked',
+            'auth',
+            "Account temporarily locked for {$minutes} minute(s) after repeated failed sign-in attempts ({$email}).",
+            $request->ip(),
+        );
+    }
+
+    private function lockoutResponse(int $retryAfterSeconds): JsonResponse
+    {
+        $minutes = max(1, (int) ceil($retryAfterSeconds / 60));
+
+        return response()->json([
+            'message' => "Too many failed sign-in attempts. Please try again in {$minutes} minute(s).",
+        ], 429)->header('Retry-After', (string) $retryAfterSeconds);
     }
 
     /**
