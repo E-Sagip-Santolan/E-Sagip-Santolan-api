@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Middleware\AddApiSecurityHeaders;
 use App\Http\Middleware\EnsureApprovedVolunteer;
 use App\Http\Middleware\EnsureOperationsViewer;
 use App\Http\Middleware\EnsurePermission;
@@ -29,6 +30,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'operations.view' => EnsureOperationsViewer::class,
         ]);
 
+        $middleware->append(AddApiSecurityHeaders::class);
         $middleware->trustProxies(at: '*');
     })
     ->withExceptions(function (Exceptions $exceptions) {
