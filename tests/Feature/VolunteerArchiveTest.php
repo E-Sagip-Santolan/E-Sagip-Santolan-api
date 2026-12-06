@@ -3,6 +3,8 @@
 namespace Tests\Feature;
 
 use App\Models\AdminPermission;
+use App\Models\Operation;
+use App\Models\Signup;
 use App\Models\User;
 use App\Models\VolunteerProfile;
 use Carbon\Carbon;
@@ -186,6 +188,51 @@ class VolunteerArchiveTest extends TestCase
         // Cannot target an admin account or missing user.
         $this->postJson("/api/volunteers/{$admin->id}/archive")->assertNotFound();
         $this->postJson('/api/volunteers/999999/reactivate')->assertNotFound();
+    }
+
+    public function test_reactivate_resyncs_stuck_on_operation_availability_when_operation_has_ended(): void
+    {
+        $admin = $this->createAdminWithApprovalPermission();
+        $volunteer = $this->createVolunteer([
+            'status' => User::STATUS_APPROVED,
+            'is_active' => false,
+            'archived_at' => now()->subDays(10),
+            'archive_reason' => 'admin_archived',
+        ]);
+        $volunteer->volunteerProfile->forceFill([
+            'availability' => VolunteerProfile::AVAILABILITY_ON_OPERATION,
+        ])->save();
+
+        $endedOperation = Operation::create([
+            'title' => 'Ended Relief',
+            'description' => 'Operation details.',
+            'location' => 'Santolan Covered Court',
+            'starts_at' => now()->subDays(12),
+            'ends_at' => now()->subDays(9),
+            'volunteer_slots' => 10,
+            'safety_reminder' => 'Follow coordinator instructions.',
+            'safety_reminder_version' => '1.0',
+            'status' => Operation::STATUS_SCHEDULED,
+            'checkin_code' => Operation::generateCheckinCode(),
+        ]);
+
+        Signup::create([
+            'operation_id' => $endedOperation->id,
+            'user_id' => $volunteer->id,
+            'status' => Signup::STATUS_SIGNED_UP,
+            'created_at' => now()->subDays(13),
+        ]);
+
+        Sanctum::actingAs($admin);
+
+        $this->postJson("/api/volunteers/{$volunteer->id}/reactivate")
+            ->assertOk()
+            ->assertJsonPath('data.availability', VolunteerProfile::AVAILABILITY_AVAILABLE);
+
+        $this->assertSame(
+            VolunteerProfile::AVAILABILITY_AVAILABLE,
+            $volunteer->fresh()->volunteerProfile->availability,
+        );
     }
 
     public function test_volunteer_archiving_enforces_401_403_and_422(): void

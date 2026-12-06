@@ -750,6 +750,7 @@ Errors:
 |---|---|
 | 403 | `{ "message": "You do not have access to this action." }` |
 | 404 | `{ "message": "Not found." }` |
+| 409 | `{ "message": "Soft-deleted volunteers cannot be approved." }` or `{ "message": "Archived volunteers cannot be approved." }` |
 | 422 | `{ "message": "Only pending volunteers can be approved.", "errors": { "status": ["Volunteer is already approved."] } }` |
 | 401, 429 | See standard errors |
 
@@ -795,7 +796,7 @@ Success (200):
 }
 ```
 
-Errors: same as approve. A `reason` over 255 characters returns `422`.
+Errors: same as approve (`409` if soft-deleted or archived). A `reason` over 255 characters returns `422`.
 
 ---
 
@@ -1122,6 +1123,7 @@ Errors:
 | 401 | Missing, wrong, or expired token. |
 | 403 | Caller is a volunteer, disabled, or lacks `operation_management`. |
 | 404 | Operation not found. |
+| 409 | Archived operations cannot be edited until unarchived. |
 | 422 | Invalid fields, invalid skill IDs, end time not after start time, or slots lower than current sign-ups. |
 | 429 | Too many requests. |
 
@@ -1151,7 +1153,7 @@ Errors:
 | 401 | Missing, wrong, or expired token. |
 | 403 | Caller is a volunteer, disabled, or lacks `operation_management`. |
 | 404 | Operation not found. |
-| 409 | Completed operations cannot be cancelled. |
+| 409 | Completed or archived operations cannot be cancelled. |
 | 429 | Too many requests. |
 
 #### POST /api/operations/{id}/complete
@@ -1183,7 +1185,7 @@ Errors:
 | 401 | Missing, wrong, or expired token. |
 | 403 | Caller is a volunteer, disabled, or lacks `operation_management`. |
 | 404 | Operation not found. |
-| 409 | Cancelled operations cannot be completed. |
+| 409 | Cancelled or archived operations cannot be completed. |
 | 429 | Too many requests. |
 
 #### POST /api/operations/{id}/archive

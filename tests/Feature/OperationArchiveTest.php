@@ -155,6 +155,34 @@ class OperationArchiveTest extends TestCase
         $this->postJson("/api/operations/{$completed->id}/archive")
             ->assertStatus(409)
             ->assertJsonPath('message', 'Operation is already archived.');
+
+        $cancelled = $this->createOperation('Cancelled Archived Op', Operation::STATUS_CANCELLED, now()->addHour(), now()->addHours(3));
+        $cancelled->forceFill([
+            'archived_at' => now()->subHour(),
+            'archived_by' => $admin->id,
+        ])->save();
+
+        // Archived operations cannot be edited, revived, cancelled, or completed until unarchived.
+        $this->putJson("/api/operations/{$cancelled->id}", [
+            'status' => Operation::STATUS_SCHEDULED,
+        ])->assertStatus(409)
+            ->assertJsonPath('message', 'Archived operations cannot be edited. Unarchive the operation first.');
+
+        $this->putJson("/api/operations/{$completed->id}", [
+            'title' => 'Edited Archived Title',
+        ])->assertStatus(409)
+            ->assertJsonPath('message', 'Archived operations cannot be edited. Unarchive the operation first.');
+
+        $this->postJson("/api/operations/{$cancelled->id}/cancel")
+            ->assertStatus(409)
+            ->assertJsonPath('message', 'Archived operations cannot be modified. Unarchive the operation first.');
+
+        $this->postJson("/api/operations/{$completed->id}/complete")
+            ->assertStatus(409)
+            ->assertJsonPath('message', 'Archived operations cannot be modified. Unarchive the operation first.');
+
+        $this->assertSame(Operation::STATUS_CANCELLED, $cancelled->fresh()->status);
+        $this->assertSame('Completed Op', $completed->fresh()->title);
     }
 
     public function test_archive_endpoints_enforce_401_403_404_and_422(): void
