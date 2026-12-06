@@ -66,7 +66,7 @@ Error:
 
 ### Activity logging
 
-Every sign-in (`POST /api/login`, `POST /api/admin/login`) and every admin action (`approve`, `reject`, `create admin`, `update admin`, create/update/cancel/complete operation, remove signup, or Phase 4 attendance action) writes a row to `activity_logs` with `user_id`, `action`, `module`, `details`, `ip_address`, and `created_at`. Phase 3 actions use `operation_created`, `operation_updated`, `operation_cancelled`, `operation_completed`, and `signup_removed`. Phase 4 actions use `attendance_confirmed`, `attendance_rejected`, `attendance_manual`, and `checkin_code_regenerated` in module `Attendance`. Phase 5 report exports use `report_exported` in module `Reports`; Community actions use `community_created`, `community_published`, `community_archived`, `content_updated`, and `content_deleted` in module `Community`. Passwords and tokens are never logged.
+Every sign-in (`POST /api/login`, `POST /api/admin/login`) and every admin action (`approve`, `reject`, `create admin`, `update admin`, create/update/cancel/complete/archive/unarchive operation, remove signup, or Phase 4 attendance action) writes a row to `activity_logs` with `user_id`, `action`, `module`, `details`, `ip_address`, and `created_at`. Phase 3 actions use `operation_created`, `operation_updated`, `operation_cancelled`, `operation_completed`, and `signup_removed` (v1.2 adds `operation_archived` and `operation_unarchived`). Phase 4 actions use `attendance_confirmed`, `attendance_rejected`, `attendance_manual`, and `checkin_code_regenerated` in module `Attendance`. Phase 5 report exports use `report_exported` in module `Reports`; Community actions use `community_created`, `community_published`, `community_archived`, `content_updated`, and `content_deleted` in module `Community`. Passwords and tokens are never logged.
 
 ### Roles, statuses, and permissions
 
@@ -152,6 +152,8 @@ Every endpoint below can return `429`. Every protected endpoint can return `401`
 | PUT | `/api/operations/{id}` | Active admin with `operation_management`, or `superadmin` | Update or revive an operation — logs action with IP |
 | POST | `/api/operations/{id}/cancel` | Active admin with `operation_management`, or `superadmin` | Cancel an operation — logs action with IP |
 | POST | `/api/operations/{id}/complete` | Active admin with `operation_management`, or `superadmin` | Mark an operation completed — logs action with IP |
+| POST | `/api/operations/{id}/archive` | Active admin with `operation_management`, or `superadmin` | Archive a completed or cancelled operation — logs action with IP |
+| POST | `/api/operations/{id}/unarchive` | Active admin with `operation_management`, or `superadmin` | Restore an archived operation — logs action with IP |
 | GET | `/api/operations/{id}/signups` | Active admin with `operation_management`, or `superadmin` | List operation sign-ups with volunteer contact details |
 | DELETE | `/api/operations/{id}/signups/{userId}` | Active admin with `operation_management`, or `superadmin` | Remove a volunteer sign-up and free the slot — logs action with IP |
 | POST | `/api/operations/{id}/signup` | Approved active volunteer | Sign up and acknowledge the current safety reminder |
@@ -898,7 +900,7 @@ Operation object:
 }
 ```
 
-For active admins with `operation_management` and `superadmins`, operation responses also include `"checkin_code": "482910"`. The six-digit numeric string is generated when the operation is created and can be regenerated through the admin endpoint below. Volunteer responses never include `checkin_code`.
+For active admins with `operation_management` and `superadmins`, operation responses also include `"checkin_code": "482910"`, `"archived_at": null` (or ISO 8601 timestamp), and `"archived_by": null` (or user ID). The six-digit numeric string is generated when the operation is created and can be regenerated through the admin endpoint below. Volunteer responses never include `checkin_code`, `archived_at`, or `archived_by`.
 
 #### GET /api/operations
 
@@ -911,10 +913,11 @@ Query parameters (all optional):
 | `status` | `ongoing` | Filter by `display_status`: `scheduled`, `ongoing`, `completed`, or `cancelled`. |
 | `skill` | `1` | Filter by required skill ID. |
 | `search` | `relief` | Case-insensitive match against title, description, location, and required-skill names. |
+| `archived` | `true` | Admin-only boolean (`true`/`false`, default `false`). When `true`, lists archived operations newest `archived_at` first. Passing `archived=true` as a volunteer returns `403`. |
 | `page` | `1` | Page number (default `1`). |
 | `per_page` | `15` | Page size (default `15`, max `50`). |
 
-Volunteers receive only `scheduled` and `ongoing` operations. Admins receive all operation states. Each item uses the Operation object shape above.
+Volunteers receive only non-archived `scheduled` and `ongoing` operations. Admins receive non-archived operations by default, or archived operations when `archived=true`. Each item uses the Operation object shape above.
 
 Success (200):
 
@@ -1099,6 +1102,68 @@ Errors:
 | 403 | Caller is a volunteer, disabled, or lacks `operation_management`. |
 | 404 | Operation not found. |
 | 409 | Cancelled operations cannot be completed. |
+| 429 | Too many requests. |
+
+#### POST /api/operations/{id}/archive
+
+Who: active admins with `operation_management`, or `superadmin`. Archives a `completed` or `cancelled` operation (including operations whose `ends_at` has passed), sets `archived_at` and `archived_by`, and logs `operation_archived` in module `operations` with the request IP. Scheduled, ongoing, or already-archived operations return `409`. Archived operations remain included in operations reports.
+
+Request: no body.
+
+Success (200):
+
+```json
+{
+  "data": {
+    "id": 7,
+    "status": "completed",
+    "display_status": "completed",
+    "archived_at": "2026-12-06T15:45:00+00:00",
+    "archived_by": 2
+  },
+  "message": "Operation archived."
+}
+```
+
+Errors:
+
+| Code | Meaning |
+|---|---|
+| 401 | Missing, wrong, or expired token. |
+| 403 | Caller is a volunteer, disabled, or lacks `operation_management`. |
+| 404 | Operation not found. |
+| 409 | Operation is already archived, or is still `scheduled` / `ongoing`. |
+| 429 | Too many requests. |
+
+#### POST /api/operations/{id}/unarchive
+
+Who: active admins with `operation_management`, or `superadmin`. Restores an archived operation by clearing `archived_at` and `archived_by`, and logs `operation_unarchived` in module `operations` with the request IP. Non-archived operations return `409`.
+
+Request: no body.
+
+Success (200):
+
+```json
+{
+  "data": {
+    "id": 7,
+    "status": "completed",
+    "display_status": "completed",
+    "archived_at": null,
+    "archived_by": null
+  },
+  "message": "Operation unarchived."
+}
+```
+
+Errors:
+
+| Code | Meaning |
+|---|---|
+| 401 | Missing, wrong, or expired token. |
+| 403 | Caller is a volunteer, disabled, or lacks `operation_management`. |
+| 404 | Operation not found. |
+| 409 | Operation is not archived. |
 | 429 | Too many requests. |
 
 #### GET /api/operations/{id}/signups

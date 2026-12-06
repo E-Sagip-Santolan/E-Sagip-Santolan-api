@@ -66,6 +66,8 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
         Route::put('/operations/{id}', [OperationController::class, 'update'])->whereNumber('id');
         Route::post('/operations/{id}/cancel', [OperationController::class, 'cancel'])->whereNumber('id');
         Route::post('/operations/{id}/complete', [OperationController::class, 'complete'])->whereNumber('id');
+        Route::post('/operations/{id}/archive', [OperationController::class, 'archive'])->whereNumber('id');
+        Route::post('/operations/{id}/unarchive', [OperationController::class, 'unarchive'])->whereNumber('id');
         Route::post('/operations/{id}/checkin-code/regenerate', [OperationController::class, 'regenerateCheckinCode'])
             ->whereNumber('id');
         Route::get('/operations/{id}/signups', [OperationController::class, 'signups'])->whereNumber('id');
