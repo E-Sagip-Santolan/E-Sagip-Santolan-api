@@ -10,7 +10,7 @@ The Laravel scheduler runs `php artisan esagip:purge-expired-data` daily at **02
 
 | Record / Data | Retention Window | Automated Action |
 |---|---|---|
-| **Volunteer valid ID image** (`volunteer_profiles.id_document_*`) | **30 days** after approval or rejection decision | Clears image bytes and metadata; never deletes IDs of `pending` volunteers. |
+| **Volunteer valid ID image** (`volunteer_profiles.id_document_*`) | **30 days** after approval or rejection decision | Stored AES-256 encrypted at rest via `Crypt`; purge clears encrypted bytes and metadata after 30 days and never deletes IDs of `pending` volunteers. |
 | **Soft-deleted volunteer account** (`users.deleted_at`) | **60 days** recovery grace period | Calls `User::anonymizePersonalData()` (deletes `volunteer_profiles`, detaches `skills`, scrubs name/email/password, preserves anonymized `signups` and `attendance` for BDRRMC reports). |
 | **Sleeping volunteer account** (`last_login_at` or `created_at`) | **12 months** with no login | Auto-archives (`archive_reason = 'inactivity_12m'`, `is_active = false`) and revokes Sanctum tokens. Can be reactivated later via `POST /api/volunteers/{id}/reactivate`. |
 | **Completed / cancelled operations** | **90 days** after `ends_at` (or `updated_at` for cancelled) | Auto-archives (`archived_at` set, `archived_by = null`). Operations are never hard-deleted so participation totals stay accurate. |
@@ -24,6 +24,10 @@ php artisan esagip:purge-expired-data --dry-run
 
 # Apply the retention purge immediately
 php artisan esagip:purge-expired-data
+
+# Backfill AES-256 encryption on any legacy plaintext valid ID rows
+php artisan esagip:encrypt-id-documents --dry-run
+php artisan esagip:encrypt-id-documents
 ```
 
 ---

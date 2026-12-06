@@ -2,8 +2,10 @@
 
 namespace App\Models;
 
+use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Facades\Crypt;
 
 class VolunteerProfile extends Model
 {
@@ -64,5 +66,62 @@ class VolunteerProfile extends Model
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
+    }
+
+    /**
+     * Base64-encode and AES-256 encrypt valid ID bytes before database storage.
+     */
+    public static function encryptDocumentBinary(string $binary): string
+    {
+        return Crypt::encryptString(base64_encode($binary));
+    }
+
+    /**
+     * Determine whether a stored id_document_data value is a Laravel encrypted payload.
+     */
+    public static function isEncryptedPayload(string $value): bool
+    {
+        $decoded = base64_decode($value, true);
+
+        if (! is_string($decoded) || $decoded === '') {
+            return false;
+        }
+
+        $json = json_decode($decoded, true);
+
+        return is_array($json)
+            && isset($json['iv'], $json['value'], $json['mac'])
+            && is_string($json['iv'])
+            && is_string($json['value'])
+            && is_string($json['mac']);
+    }
+
+    /**
+     * Decode an encrypted (or legacy base64) valid ID document into raw image bytes.
+     */
+    public function decodeIdDocumentBinary(): ?string
+    {
+        $raw = $this->id_document_data;
+
+        if (! is_string($raw) || $raw === '') {
+            return null;
+        }
+
+        if (self::isEncryptedPayload($raw)) {
+            try {
+                $decrypted = Crypt::decryptString($raw);
+            } catch (DecryptException) {
+                return null;
+            }
+
+            $binary = base64_decode($decrypted, true);
+
+            return $binary === false ? null : $binary;
+        }
+
+        // Legacy fallback for unencrypted base64 rows created prior to E-Sagip 1.4.
+        $binary = base64_decode($raw, true);
+
+        return $binary === false ? null : $binary;
     }
 }

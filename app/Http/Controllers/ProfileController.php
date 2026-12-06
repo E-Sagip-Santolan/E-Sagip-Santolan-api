@@ -133,7 +133,7 @@ class ProfileController extends Controller
             }
 
             if ($idFile !== null) {
-                $profileFields['id_document_data'] = base64_encode($idFile->get());
+                $profileFields['id_document_data'] = VolunteerProfile::encryptDocumentBinary($idFile->get());
                 $profileFields['id_document_mime'] = $idFile->getMimeType() ?: 'image/jpeg';
                 $profileFields['id_document_size'] = (int) $idFile->getSize();
                 $profileFields['id_document_uploaded_at'] = now();
