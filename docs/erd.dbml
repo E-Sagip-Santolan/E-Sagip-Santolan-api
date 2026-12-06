@@ -2,6 +2,9 @@ Table users {
   id bigint [pk, increment]
   name varchar [not null]
   email varchar [unique, not null]
+  email_verified_at timestamp
+  google_id varchar [unique]
+  auth_provider varchar(32) [not null, default: 'local']
   password varchar [not null]
   role varchar [not null, default: 'volunteer', note: 'volunteer, admin or superadmin']
   status varchar [not null, default: 'pending', note: 'pending, approved or rejected']
@@ -22,6 +25,8 @@ Table users {
     last_login_at
     archived_at
     deleted_at
+    (role, deleted_at, archived_at, status)
+    (role, archived_at, id)
   }
 }
 
@@ -103,6 +108,8 @@ Table operations {
   updated_at timestamp
   indexes {
     archived_at
+    (archived_at, status, starts_at)
+    (archived_at, id)
   }
 }
 
@@ -181,4 +188,30 @@ Table preparedness_tips {
   body text [not null]
   source varchar
   updated_at timestamp
+}
+
+Table email_verification_codes {
+  id bigint [pk, increment]
+  user_id bigint [not null, ref: > users.id]
+  code_hash varchar [not null]
+  expires_at timestamp [not null]
+  attempts int [not null, default: 0]
+  used_at timestamp
+  created_at timestamp [not null]
+  indexes {
+    (user_id, expires_at)
+  }
+}
+
+Table password_reset_codes {
+  id bigint [pk, increment]
+  user_id bigint [not null, ref: > users.id]
+  code_hash varchar [not null]
+  expires_at timestamp [not null]
+  attempts int [not null, default: 0]
+  used_at timestamp
+  created_at timestamp [not null]
+  indexes {
+    (user_id, expires_at)
+  }
 }

@@ -12,6 +12,7 @@ use App\Models\EmergencyContact;
 use App\Models\EvacuationCenter;
 use App\Models\PreparednessTip;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Support\Facades\Cache;
 
 class CommunityController extends Controller
 {
@@ -33,9 +34,15 @@ class CommunityController extends Controller
         ]);
     }
 
+    private const CACHE_TTL_SECONDS = 300;
+
     public function evacuationCenters(): JsonResponse
     {
-        $centers = EvacuationCenter::query()->orderBy('name')->orderBy('id')->get();
+        $centers = Cache::remember(
+            EvacuationCenter::CACHE_KEY,
+            self::CACHE_TTL_SECONDS,
+            fn () => EvacuationCenter::query()->orderBy('name')->orderBy('id')->get(),
+        );
 
         return response()->json([
             'data' => EvacuationCenterResource::collection($centers),
@@ -45,7 +52,11 @@ class CommunityController extends Controller
 
     public function emergencyContacts(): JsonResponse
     {
-        $contacts = EmergencyContact::query()->orderBy('id')->get();
+        $contacts = Cache::remember(
+            EmergencyContact::CACHE_KEY,
+            self::CACHE_TTL_SECONDS,
+            fn () => EmergencyContact::query()->orderBy('id')->get(),
+        );
 
         return response()->json([
             'data' => EmergencyContactResource::collection($contacts),
@@ -55,7 +66,11 @@ class CommunityController extends Controller
 
     public function preparednessTips(): JsonResponse
     {
-        $tips = PreparednessTip::query()->orderByDesc('updated_at')->orderByDesc('id')->get();
+        $tips = Cache::remember(
+            PreparednessTip::CACHE_KEY,
+            self::CACHE_TTL_SECONDS,
+            fn () => PreparednessTip::query()->orderByDesc('updated_at')->orderByDesc('id')->get(),
+        );
 
         return response()->json([
             'data' => PreparednessTipResource::collection($tips),
