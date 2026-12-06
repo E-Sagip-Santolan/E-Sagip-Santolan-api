@@ -68,7 +68,7 @@ Error:
 
 ### Activity logging
 
-Every sign-in (`POST /api/login`, `POST /api/admin/login`), `POST /api/logout-all` (`logout_all`), and every admin action (`approve`, `reject`, `archive`, `reactivate`, `restore`, `create admin`, `update admin`, create/update/cancel/complete/archive/unarchive operation, remove signup, or Phase 4 attendance action) writes a row to `activity_logs` with `user_id`, `action`, `module`, `details`, `ip_address`, and `created_at`. Volunteer actions add `volunteer_archived`, `volunteer_reactivated`, `account_deletion_requested`, and `volunteer_restored` in module `volunteers`. Phase 3 actions use `operation_created`, `operation_updated`, `operation_cancelled`, `operation_completed`, and `signup_removed` (v1.2 adds `operation_archived` and `operation_unarchived`). Phase 4 actions use `attendance_confirmed`, `attendance_rejected`, `attendance_manual`, and `checkin_code_regenerated` in module `Attendance`. Phase 5 report exports use `report_exported` in module `Reports`; Community actions use `community_created`, `community_published`, `community_archived`, `content_updated`, and `content_deleted` in module `Community`. Passwords and tokens are never logged.
+Every sign-in (`POST /api/login`, `POST /api/admin/login`), `POST /api/logout-all` (`logout_all`), `POST /api/me/change-password` (`password_changed`), and every admin action (`approve`, `reject`, `archive`, `reactivate`, `restore`, `create admin`, `update admin`, create/update/cancel/complete/archive/unarchive operation, remove signup, or Phase 4 attendance action) writes a row to `activity_logs` with `user_id`, `action`, `module`, `details`, `ip_address`, and `created_at`. Volunteer actions add `volunteer_archived`, `volunteer_reactivated`, `account_deletion_requested`, and `volunteer_restored` in module `volunteers`. Phase 3 actions use `operation_created`, `operation_updated`, `operation_cancelled`, `operation_completed`, and `signup_removed` (v1.2 adds `operation_archived` and `operation_unarchived`). Phase 4 actions use `attendance_confirmed`, `attendance_rejected`, `attendance_manual`, and `checkin_code_regenerated` in module `Attendance`. Phase 5 report exports use `report_exported` in module `Reports`; Community actions use `community_created`, `community_published`, `community_archived`, `content_updated`, and `content_deleted` in module `Community`. Passwords and tokens are never logged.
 
 ### Roles, statuses, and permissions
 
@@ -140,6 +140,7 @@ Every endpoint below can return `429`. Every protected endpoint can return `401`
 | POST | `/api/logout-all` | Any logged-in user | Revoke all active Sanctum tokens across all devices — logs `logout_all` with IP |
 | GET | `/api/me` | Any logged-in user | Get own profile |
 | PUT | `/api/me` | Any logged-in user | Update own profile |
+| POST | `/api/me/change-password` | Any logged-in user | Change password, clear `must_change_password`, revoke other device tokens — logs `password_changed` with IP |
 | POST | `/api/me/resubmit` | Rejected active volunteer | Update registration details/ID and resubmit for approval (`status: pending`) |
 | POST | `/api/me/deactivate` | Active volunteer | Self-deactivate / soft-delete own account (60-day recovery window) — logs action with IP |
 | GET | `/api/volunteers` | Admin with `volunteer_approvals`, or `superadmin` | List and filter volunteers (includes contact details & `has_valid_id`) |
@@ -411,6 +412,7 @@ Success (200):
       "role": "admin",
       "status": "approved",
       "is_active": true,
+      "must_change_password": false,
       "rejection_reason": null,
       "permissions": ["volunteer_approvals", "operation_management", "attendance_confirmation"]
     }
@@ -481,6 +483,7 @@ Success (200):
     "role": "volunteer",
     "status": "approved",
     "is_active": true,
+    "must_change_password": false,
     "rejection_reason": null,
     "permissions": [],
     "profile": {
@@ -502,6 +505,41 @@ Success (200):
 For `admin` and `superadmin` accounts, `profile` is `null`.
 
 Errors: `401`, `429`.
+
+---
+
+### POST /api/me/change-password
+
+Who: any logged-in user (`volunteer`, `admin`, or `superadmin`). Verifies `current_password`, enforces password strength (`min:8`, letters + numbers, `different:current_password`, confirmed), sets `must_change_password` to `false`, revokes tokens on all **other** devices while preserving the caller's current token, and writes a `password_changed` entry in `activity_logs` (`module: "auth"`) with IP.
+
+Request:
+
+```json
+{
+  "current_password": "TempPassword123",
+  "password": "NewPassword456",
+  "password_confirmation": "NewPassword456"
+}
+```
+
+Success (200):
+
+```json
+{
+  "data": {
+    "must_change_password": false
+  },
+  "message": "Password updated successfully."
+}
+```
+
+Errors:
+
+| Code | Meaning |
+|---|---|
+| 401 | Missing, wrong, or expired token. |
+| 422 | Incorrect `current_password`, weak/unconfirmed `password`, or reusing the same password. |
+| 429 | Too many requests. |
 
 ---
 
@@ -533,6 +571,7 @@ Success (200): same shape as `GET /api/me`, with `"message": "Profile updated."`
     "role": "volunteer",
     "status": "approved",
     "is_active": true,
+    "must_change_password": false,
     "rejection_reason": null,
     "permissions": [],
     "profile": {
@@ -875,6 +914,7 @@ Success (200):
       "email": "admin@example.com",
       "role": "admin",
       "is_active": true,
+      "must_change_password": true,
       "permissions": ["volunteer_approvals", "operation_management", "attendance_confirmation"],
       "created_at": "2026-11-01T10:00:00+08:00"
     }
@@ -890,7 +930,7 @@ Errors: `401`, `403`, `429`.
 
 ### POST /api/admins
 
-Who: `superadmin` only. This is the only API endpoint that creates admin accounts (the first Superadmin is created via Artisan command). Writes an `activity_logs` entry (`action: "admin_created"`, `module: "admins"`) including the IP address.
+Who: `superadmin` only. This is the only API endpoint that creates admin accounts (the first Superadmin is created via Artisan command). Sets `must_change_password = true` so newly provisioned admins change their temporary password on first sign-in. When `role` is `"superadmin"`, `current_password` is required to confirm the superadmin's identity. Writes an `activity_logs` entry (`action: "admin_created"`, `module: "admins"`) including the IP address.
 
 Request:
 
@@ -914,6 +954,7 @@ Success (201):
     "email": "pedro@example.com",
     "role": "admin",
     "is_active": true,
+    "must_change_password": true,
     "permissions": ["volunteer_approvals", "operation_management"],
     "created_at": "2026-11-28T10:00:00+08:00"
   },
@@ -933,7 +974,7 @@ Errors:
 
 ### PUT /api/admins/{id}
 
-Who: `superadmin` only. Updates only the fields sent (`name`, `role`, `permissions`, `is_active`). Writes an `activity_logs` entry (`action: "admin_updated"`, `module: "admins"`) including the IP address.
+Who: `superadmin` only. Updates only the fields sent (`name`, `role`, `permissions`, `is_active`). When changing the target user's `role` or effective `permissions`, `current_password` (the superadmin's own password) is required for confirmation (`422` if missing or wrong). Writes an `activity_logs` entry (`action: "admin_updated"`, `module: "admins"`) including the IP address.
 
 Request:
 
@@ -941,7 +982,8 @@ Request:
 {
   "name": "Pedro R. Reyes",
   "permissions": ["volunteer_approvals", "operation_management", "attendance_confirmation"],
-  "is_active": false
+  "is_active": false,
+  "current_password": "Password123"
 }
 ```
 
@@ -955,6 +997,7 @@ Success (200):
     "email": "pedro@example.com",
     "role": "admin",
     "is_active": false,
+    "must_change_password": true,
     "permissions": ["volunteer_approvals", "operation_management", "attendance_confirmation"],
     "created_at": "2026-11-28T10:00:00+08:00"
   },

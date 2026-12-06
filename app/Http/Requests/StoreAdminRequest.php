@@ -5,8 +5,10 @@ namespace App\Http\Requests;
 use App\Models\AdminPermission;
 use App\Models\User;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Password;
+use Illuminate\Validation\Validator;
 
 class StoreAdminRequest extends FormRequest
 {
@@ -32,7 +34,40 @@ class StoreAdminRequest extends FormRequest
             'role' => ['required', 'string', Rule::in([User::ROLE_ADMIN, User::ROLE_SUPERADMIN])],
             'permissions' => ['sometimes', 'array'],
             'permissions.*' => ['string', Rule::in(AdminPermission::ALL)],
+            'current_password' => ['sometimes', 'nullable', 'string'],
         ];
+    }
+
+    /**
+     * Require and verify the superadmin's current password when provisioning a superadmin account.
+     */
+    public function withValidator(Validator $validator): void
+    {
+        $validator->after(function (Validator $validator): void {
+            if ($validator->errors()->has('role') || $validator->errors()->has('current_password')) {
+                return;
+            }
+
+            $requiresPassword = $this->input('role') === User::ROLE_SUPERADMIN;
+            $provided = $this->input('current_password');
+            $hasValue = is_string($provided) && $provided !== '';
+
+            if ($requiresPassword && ! $hasValue) {
+                $validator->errors()->add(
+                    'current_password',
+                    'Please confirm your current password to create a Superadmin account.',
+                );
+
+                return;
+            }
+
+            if ($hasValue && (! $this->user() || ! Hash::check($provided, $this->user()->password))) {
+                $validator->errors()->add(
+                    'current_password',
+                    'Your current password is incorrect.',
+                );
+            }
+        });
     }
 
     /**

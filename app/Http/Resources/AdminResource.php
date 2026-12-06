@@ -20,6 +20,7 @@ class AdminResource extends JsonResource
             'email' => $this->email,
             'role' => $this->role,
             'is_active' => (bool) $this->is_active,
+            'must_change_password' => (bool) $this->must_change_password,
             'permissions' => $this->permissionNames(),
             'created_at' => $this->created_at?->toIso8601String(),
         ];

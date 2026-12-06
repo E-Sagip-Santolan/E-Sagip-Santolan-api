@@ -133,6 +133,7 @@ class ActivityLogTest extends TestCase
 
         $this->putJson("/api/admins/{$admin->id}", [
             'permissions' => [AdminPermission::VOLUNTEER_APPROVALS],
+            'current_password' => 'password',
         ])->assertStatus(200);
 
         $permLog = ActivityLog::where('action', 'admin_updated')->latest('id')->first();

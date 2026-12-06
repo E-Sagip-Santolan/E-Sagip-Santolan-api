@@ -10,6 +10,7 @@ use App\Services\ActivityLogger;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
 
 class AdminController extends Controller
 {
@@ -60,6 +61,7 @@ class AdminController extends Controller
                 'approved_by' => $request->user()->id,
                 'approved_at' => now(),
                 'is_active' => true,
+                'must_change_password' => true,
             ]);
 
             if ($admin->isAdmin() && ! empty($data['permissions'])) {
@@ -113,6 +115,39 @@ class AdminController extends Controller
                 return response()->json([
                     'message' => 'The given data was invalid.',
                     'errors' => $selfErrors,
+                ], 422);
+            }
+        }
+
+        // Require Superadmin password re-confirmation when changing role or effective permissions.
+        $roleChanged = array_key_exists('role', $data) && $data['role'] !== $admin->role;
+        $nextRole = $data['role'] ?? $admin->role;
+        $permissionsChanged = false;
+
+        if ($nextRole === User::ROLE_ADMIN && array_key_exists('permissions', $data)) {
+            $nextPermissions = array_values(array_unique($data['permissions']));
+            sort($nextPermissions);
+            $permissionsChanged = $nextPermissions !== $admin->permissionNames();
+        }
+
+        if ($roleChanged || $permissionsChanged) {
+            $providedPassword = $request->input('current_password');
+
+            if (! is_string($providedPassword) || $providedPassword === '') {
+                return response()->json([
+                    'message' => 'The given data was invalid.',
+                    'errors' => [
+                        'current_password' => ['Re-enter your Superadmin password to confirm role or permission changes.'],
+                    ],
+                ], 422);
+            }
+
+            if (! Hash::check($providedPassword, $request->user()->password)) {
+                return response()->json([
+                    'message' => 'The given data was invalid.',
+                    'errors' => [
+                        'current_password' => ['Your current password is incorrect.'],
+                    ],
                 ], 422);
             }
         }
