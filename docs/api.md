@@ -1240,7 +1240,7 @@ Errors:
 
 #### GET /api/my-tasks
 
-Who: approved active volunteers only. Returns the caller's own active (`scheduled` or `ongoing`) operations with an active sign-up, using the Operation object shape. Cancelled operations are omitted. A completed operation remains visible while the caller has an active sign-up and a pending attendance record with `checkin_at` set and `checkout_at` null, so the volunteer can check out.
+Who: approved active volunteers only. Returns the caller's own active (`scheduled` or `ongoing`) operations with an active sign-up, using the Operation object shape plus a `my_attendance` summary (`null` if not checked in yet, or `{ id, status, checkin_at, checkout_at, hours }`). Cancelled operations are omitted. A completed operation remains visible while the caller has an active sign-up and a pending attendance record with `checkin_at` set and `checkout_at` null, so the volunteer can check out.
 
 Request: no body.
 
@@ -1463,7 +1463,7 @@ Errors:
 | 401 | Missing, wrong, or expired token. |
 | 403 | Caller is a volunteer, disabled, or lacks `attendance_confirmation`. |
 | 404 | Attendance record not found. |
-| 409 | Attendance record is not `pending`. |
+| 409 | Attendance record is not `pending`, or the volunteer has not checked out yet (`checkout_at` is null). |
 | 429 | Too many requests. |
 
 ### POST /api/attendance/{id}/reject
@@ -1502,7 +1502,7 @@ Errors:
 | 401 | Missing, wrong, or expired token. |
 | 403 | Caller is a volunteer, disabled, or lacks `attendance_confirmation`. |
 | 404 | Attendance record not found. |
-| 409 | Attendance record is not `pending`. |
+| 409 | Attendance record is not `pending`, or the volunteer has not checked out yet (`checkout_at` is null). |
 | 429 | Too many requests. |
 
 ### POST /api/operations/{id}/attendance/manual

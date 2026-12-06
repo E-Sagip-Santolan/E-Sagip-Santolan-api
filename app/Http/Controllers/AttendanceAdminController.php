@@ -154,6 +154,12 @@ class AttendanceAdminController extends Controller
                 ], 409);
             }
 
+            if ($status === Attendance::STATUS_CONFIRMED && $attendance->checkout_at === null) {
+                return response()->json([
+                    'message' => 'Volunteer has not checked out yet. Use Release & Confirm Early (manual attendance) instead.',
+                ], 409);
+            }
+
             $attendance->status = $status;
 
             if ($status === Attendance::STATUS_CONFIRMED) {
