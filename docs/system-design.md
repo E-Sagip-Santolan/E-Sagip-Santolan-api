@@ -36,26 +36,25 @@ E-Sagip supports and complements—but does not replace—the barangay's existin
 - Protect resident data under **Republic Act No. 10173 (Data Privacy Act of 2012)** using Sanctum token authentication, server-side RBAC, password hashing, rate limiting, and append-only activity logging.
 
 ### Scope
-- **Volunteer Mobile App (Flutter, Android-first):** Registration & profile (skills, training, availability), login/logout, browse open operations, safety reminder confirmation, sign-up & cancel, My Tasks, code-based check-in/check-out, participation history & total hours, community info & emergency call button, and E-Sagip Guide AI chatbot.
-- **BDRRMC Web Admin Portal (Next.js, desktop/tablet):** Admin login, RBAC management, volunteer approval queue (All/Pending/Approved/Rejected), volunteer search & filters (skill, availability, area), operation CRUD (create, edit, cancel, complete), operation sign-up lists, attendance confirmation & manual backup entry, dashboard summaries, CSV & printable rosters, community info management, and activity logs.
-- **Shared Backend API & Database (Laravel + PostgreSQL/Neon):** Form Request validation, API Resources, Sanctum authentication, role/permission middleware, transactional slot locking, audit logging with IP address, CSV formula-injection protection, and server-side Gemini AI chatbot gateway.
+- **Volunteer Mobile App (Flutter, Android-first):** Registration with valid ID photo verification & profile (skills, training, availability), login/logout, self-service account deactivation (`POST /api/me/deactivate`, 60-day recovery window), browse priority-sorted operations, safety reminder confirmation, sign-up & cancel, My Tasks, code-based check-in/check-out (with **Offline Mode** local capture and delayed sync), participation history & total hours, community info & emergency call button, and E-Sagip Guide AI chatbot.
+- **BDRRMC Web Admin Portal (Next.js, desktop/tablet):** Admin login, RBAC management, volunteer approval queue with private ID inspection (`GET /api/volunteers/{id}/id-document`), volunteer archive/reactivate & 60-day soft-delete restore, volunteer search & filters (skill, availability, area), operation CRUD (create, edit, cancel, complete, archive/unarchive), operation sign-up lists, attendance confirmation (including offline-synced badges and `409` early-confirm guard) & manual backup entry, dashboard summaries, CSV & printable rosters, community info management, and activity logs.
+- **Shared Backend API & Database (Laravel + PostgreSQL/Neon):** Form Request validation, API Resources, Sanctum authentication, role/permission middleware, transactional slot locking, audit logging with IP address, automated daily RA 10173 retention/purge (`esagip:purge-expired-data`), CSV formula-injection protection, and server-side Gemini AI chatbot gateway.
 
 ### Limitations
 - **Hazards covered:** Built around post-disaster recovery for **fire and flood** in Barangay Santolan; other hazards require new content.
-- **Internet required:** No full offline mode; printable rosters and paper attendance sheets serve as manual fallbacks.
+- **Post-disaster connectivity (Offline Mode vs. SMS/Mesh):** Volunteer check-in/check-out works without live cell signal via **Offline Mode** (storing device timestamps locally with the operation check-in code and syncing when signal returns, subject to server clock-skew validation). SMS gateways and peer-to-peer local mesh networking were evaluated and intentionally excluded to keep the system cost-free, reliable on standard Android devices without SIM/carrier gateway dependencies, and strictly verified against the server ledger; printable rosters and paper sheets remain manual fallbacks.
 - **Android-first mobile client:** Shared as an installable APK for pilot testing; iOS is future work.
-- **Self-reported skills:** Skills and training are self-reported by volunteers and reviewed by admins.
+- **Self-reported skills:** Skills and training are self-reported by volunteers and reviewed by admins; identity is verified visually by BDRRMC admins using valid ID photos purged automatically 30 days after approval/rejection.
 - **No GPS tracking:** Check-in/check-out uses operation codes and admin confirmation rather than GPS location tracking.
 - **AI chatbot dependency:** Requires internet and an external AI service (Gemini), mitigated by a monthly usage cap and fallback to approved topic cards.
 - **Free-tier hosting:** Render free tier sleeps after ~15 minutes idle; services are woken before pilot sessions.
 
 ### Out-of-Scope
 - Disaster prediction, weather forecasting, early warning systems, or real-time emergency dispatch.
-- Automatic SMS or push notifications.
-- Document/ID file uploads or automated certificate verification.
+- Automatic SMS, carrier gateways, peer-to-peer local mesh networking, or push notifications.
+- Automated OCR/third-party KYC verification of valid IDs (reviewed manually by authorized BDRRMC admins).
 - Relief goods or equipment inventory management and damage assessment.
 - Direct integration with external government volunteer platforms (e.g., DSWD, OCD ACDV).
-- Password reset / 2FA in early phases (parked/stretch per Project Plan Appendix B).
 
 ---
 
@@ -104,7 +103,7 @@ E-Sagip supports and complements—but does not replace—the barangay's existin
 ### Non-Functional Requirements (ISO/IEC 25010 & RA 10173)
 - **NFR-01: FUNCTIONAL SUITABILITY** — Every API endpoint shall conform to `docs/api.md` (`{ data, message }` / `{ message, errors }`, `snake_case`, ISO 8601 dates) and be verified by PHPUnit Feature tests.
 - **NFR-02: SECURITY** — All protected endpoints shall enforce Sanctum authentication and server-side role/permission middleware (`401`/`403`); passwords shall be hashed and follow minimum strength rules (8+ chars, letters + numbers); login/register routes shall be rate-limited (`429`).
-- **NFR-03: DATA PRIVACY (RA 10173)** — Collect only minimal required fields, record informed consent (`consent_records`), restrict volunteer contact details to authorized admins, never log passwords/tokens, and use dummy data during development.
+- **NFR-03: DATA PRIVACY (RA 10173)** — Collect only minimal required fields, record informed consent (`consent_records`), restrict volunteer contact details and valid IDs to authorized admins, automatically enforce retention limits via `esagip:purge-expired-data` (30-day valid ID purge, 60-day soft-delete anonymization, 12-month inactivity archive, 90-day operation archive, 2-year activity log prune), never log passwords/tokens, and use dummy data during development.
 - **NFR-04: DATA VALIDATION** — Validate all inputs via Laravel Form Request classes before database writes, returning structured `422` responses without stack traces.
 - **NFR-05: PERFORMANCE EFFICIENCY** — Filter columns (`role`, `status`, `is_active`, `availability`, `address_area`, `module`, `action`, `created_at`) shall be indexed, and list endpoints shall be paginated (`per_page` max 50).
 - **NFR-06: RELIABILITY & FAILURE ISOLATION** — Failure of the external AI chatbot service shall never impact core volunteer/admin workflows; the app shall gracefully fall back to approved topic cards.
@@ -138,7 +137,7 @@ E-Sagip supports and complements—but does not replace—the barangay's existin
 |---|---|
 | **MOBILE VOLUNTEER FLOW** | The Flutter Android app sends JSON requests with `Authorization: Bearer <token>` (stored in `flutter_secure_storage`) to the Laravel API. Routes validate input via Form Requests, enforce `auth:sanctum` and role checks, execute business logic via Eloquent models inside transactions, and return standardized API Resource JSON. |
 | **ADMIN WEB PORTAL FLOW** | The Next.js admin portal authenticates via `/api/admin/login` (CORS-restricted to approved origins). Every admin endpoint checks `auth:sanctum` plus `role:superadmin` or `permission:<name>` middleware on the server so unauthorized roles always receive `403` regardless of frontend UI state. |
-| **DATABASE & PERSISTENCE** | All structured records (`users`, `volunteer_profiles`, `skills`, `volunteer_skills`, `admin_permissions`, `consent_records`, `activity_logs`, plus Phase 3–7 tables) live in **PostgreSQL** (local PostgreSQL for dev, **Neon** for staging/production, in-memory SQLite for fast PHPUnit runs). No uploaded document blobs are stored. |
+| **DATABASE & PERSISTENCE** | All structured records (`users`, `volunteer_profiles`, `skills`, `volunteer_skills`, `admin_permissions`, `consent_records`, `activity_logs`, plus Phase 3–7 tables) live in **PostgreSQL** (local PostgreSQL for dev, **Neon** for staging/production, in-memory SQLite for fast PHPUnit runs). Short-lived valid ID images stored for registration review are automatically purged 30 days after approval or rejection. |
 | **AUDIT / ACTIVITY LOGGING** | `ActivityLog::record()` writes append-only audit rows capturing `user_id`, `action`, `module`, `details`, `ip_address`, and `created_at` on every sign-in and admin action. Passwords and tokens are never logged. |
 | **AI CHATBOT GATEWAY & ISOLATION** | Volunteer questions hit a dedicated Laravel chatbot endpoint (Phase 7) that retrieves BDRRMC-approved content and calls Google Gemini using a server-only `.env` key. If Gemini fails or hits the monthly cap, the API falls back to approved topic cards without affecting any core module. |
 

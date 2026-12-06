@@ -1518,7 +1518,7 @@ Errors:
 | 401 | Missing, wrong, or expired token. |
 | 403 | Caller is an admin/superadmin, disabled, or volunteer is not approved. |
 | 404 | Operation or caller's attendance record not found. |
-| 409 | Volunteer has not checked in, has already checked out (with a different timestamp), or the operation is cancelled. |
+| 409 | Volunteer has not checked in, has already checked out (with a different timestamp), check-out time precedes recorded check-in time, or the operation is cancelled/archived. |
 | 422 | Offline timestamp validation failed (`recorded_offline` mismatch, clock skew > 5 minutes, > 30 days old, or not after `checkin_at`). |
 | 429 | Too many requests. |
 
