@@ -9,8 +9,19 @@ Table users {
   approved_by bigint [ref: > users.id]
   approved_at timestamp
   is_active boolean [not null, default: true]
+  last_login_at timestamp
+  archived_at timestamp
+  archive_reason varchar
+  deleted_at timestamp
+  deletion_requested_at timestamp
+  anonymized_at timestamp
   created_at timestamp
   updated_at timestamp
+  indexes {
+    last_login_at
+    archived_at
+    deleted_at
+  }
 }
 
 Table volunteer_profiles {
@@ -85,8 +96,13 @@ Table operations {
   status varchar [not null, default: 'scheduled', note: 'scheduled, completed or cancelled']
   checkin_code varchar
   created_by bigint [ref: > users.id]
+  archived_at timestamp
+  archived_by bigint [ref: > users.id]
   created_at timestamp
   updated_at timestamp
+  indexes {
+    archived_at
+  }
 }
 
 Table operation_skills {
@@ -124,6 +140,10 @@ Table attendance {
   source varchar [not null, default: 'app', note: 'app or manual']
   confirmed_by bigint [ref: > users.id]
   confirmed_at timestamp
+  recorded_offline boolean [not null, default: false]
+  client_recorded_at timestamp
+  client_checkout_at timestamp
+  synced_at timestamp
 }
 
 Table community_items {
