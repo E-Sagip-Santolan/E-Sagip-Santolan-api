@@ -57,6 +57,8 @@ class ReportController extends Controller
             ->where('role', User::ROLE_VOLUNTEER)
             ->where('status', User::STATUS_APPROVED)
             ->where('is_active', true)
+            ->whereNull('archived_at')
+            ->whereNull('deleted_at')
             ->with([
                 'volunteerProfile:id,user_id,contact_number,address_area,availability,training',
                 'skills:id,name',

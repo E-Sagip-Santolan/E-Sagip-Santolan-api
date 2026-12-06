@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Requests\ArchiveVolunteerRequest;
 use App\Http\Requests\ListVolunteersRequest;
 use App\Http\Requests\RejectVolunteerRequest;
 use App\Http\Resources\VolunteerResource;
@@ -20,14 +21,24 @@ class VolunteerController extends Controller
     public function index(ListVolunteersRequest $request): JsonResponse
     {
         $filters = $request->validated();
+        $showArchived = ! empty($filters['archived']);
 
         $query = User::query()
             ->where('role', User::ROLE_VOLUNTEER)
+            ->whereNull('deleted_at')
             ->with([
                 'volunteerProfile:id,user_id,contact_number,address_area,birthdate,is_resident,availability,training,id_document_mime,id_document_size,id_document_uploaded_at',
                 'skills',
-            ])
-            ->latest('id');
+            ]);
+
+        if ($showArchived) {
+            $query->whereNotNull('archived_at')
+                ->orderByDesc('archived_at')
+                ->orderByDesc('id');
+        } else {
+            $query->whereNull('archived_at')
+                ->latest('id');
+        }
 
         if (! empty($filters['status'])) {
             $query->where('status', $filters['status']);
@@ -77,6 +88,8 @@ class VolunteerController extends Controller
     {
         $counts = User::query()
             ->where('role', User::ROLE_VOLUNTEER)
+            ->whereNull('archived_at')
+            ->whereNull('deleted_at')
             ->select('status', DB::raw('COUNT(*) as total'))
             ->groupBy('status')
             ->pluck('total', 'status');
@@ -184,6 +197,102 @@ class VolunteerController extends Controller
             'data' => new VolunteerResource($volunteer),
             'message' => 'Volunteer rejected.',
         ], 200);
+    }
+
+    /**
+     * Archive a volunteer account, revoke active tokens, and log the action.
+     */
+    public function archive(ArchiveVolunteerRequest $request, int $id): JsonResponse
+    {
+        $reason = $request->validated('reason');
+        $reason = is_string($reason) && trim($reason) !== '' ? trim($reason) : 'admin_archived';
+
+        return DB::transaction(function () use ($request, $id, $reason): JsonResponse {
+            $volunteer = User::query()
+                ->where('role', User::ROLE_VOLUNTEER)
+                ->lockForUpdate()
+                ->find($id);
+
+            if (! $volunteer) {
+                return response()->json(['message' => 'Not found.'], 404);
+            }
+
+            if ($volunteer->deleted_at !== null) {
+                return response()->json(['message' => 'Soft-deleted volunteers cannot be archived.'], 409);
+            }
+
+            if ($volunteer->isArchived()) {
+                return response()->json(['message' => 'Volunteer is already archived.'], 409);
+            }
+
+            $volunteer->forceFill([
+                'archived_at' => now(),
+                'archive_reason' => $reason,
+                'is_active' => false,
+            ])->save();
+
+            $volunteer->tokens()->delete();
+
+            ActivityLogger::log(
+                $request->user(),
+                'volunteer_archived',
+                'volunteers',
+                "Archived volunteer #{$volunteer->id} ({$volunteer->email}). Reason: {$reason}",
+            );
+
+            $volunteer->load(['volunteerProfile', 'skills']);
+
+            return response()->json([
+                'data' => new VolunteerResource($volunteer),
+                'message' => 'Volunteer archived.',
+            ], 200);
+        });
+    }
+
+    /**
+     * Reactivate an archived volunteer account and refresh last_login_at.
+     */
+    public function reactivate(Request $request, int $id): JsonResponse
+    {
+        return DB::transaction(function () use ($request, $id): JsonResponse {
+            $volunteer = User::query()
+                ->where('role', User::ROLE_VOLUNTEER)
+                ->lockForUpdate()
+                ->find($id);
+
+            if (! $volunteer) {
+                return response()->json(['message' => 'Not found.'], 404);
+            }
+
+            if ($volunteer->deleted_at !== null) {
+                return response()->json(['message' => 'Soft-deleted volunteers cannot be reactivated here.'], 409);
+            }
+
+            if (! $volunteer->isArchived()) {
+                return response()->json(['message' => 'Volunteer is not archived.'], 409);
+            }
+
+            $volunteer->forceFill([
+                'archived_at' => null,
+                'archive_reason' => null,
+                'is_active' => true,
+                'last_login_at' => now(),
+            ])->save();
+
+            ActivityLogger::log(
+                $request->user(),
+                'volunteer_reactivated',
+                'volunteers',
+                "Reactivated volunteer #{$volunteer->id} ({$volunteer->email}).",
+            );
+
+            $volunteer->load(['volunteerProfile', 'skills']);
+
+            return response()->json([
+                'data' => new VolunteerResource($volunteer),
+                'message' => 'Volunteer reactivated.',
+            ], 200);
+        });
     }
 
     /**
