@@ -9,6 +9,7 @@ use App\Http\Controllers\AuthController;
 use App\Http\Controllers\CommunityController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\GuideController;
+use App\Http\Controllers\HealthController;
 use App\Http\Controllers\OperationController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\ReportController;
@@ -16,11 +17,7 @@ use App\Http\Controllers\SkillController;
 use App\Http\Controllers\VolunteerController;
 use Illuminate\Support\Facades\Route;
 
-Route::get('/health', fn () => response()->json([
-    'status' => 'ok',
-    'service' => 'esagip-api',
-    'time' => now(),
-]));
+Route::get('/health', HealthController::class);
 
 Route::get('/skills', [SkillController::class, 'index'])
     ->middleware('throttle:api');
