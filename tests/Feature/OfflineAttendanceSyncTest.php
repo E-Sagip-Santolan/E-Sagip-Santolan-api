@@ -293,6 +293,99 @@ class OfflineAttendanceSyncTest extends TestCase
         ])->assertStatus(409);
     }
 
+    public function test_fractional_second_offline_retries_archived_ops_and_fast_clock_live_checkout(): void
+    {
+        $volunteer = $this->createVolunteer();
+        $admin = $this->createAttendanceAdmin();
+
+        $operation = $this->createOperation([
+            'starts_at' => Carbon::parse('2026-12-10 08:00:00', 'Asia/Manila')->utc(),
+            'ends_at' => Carbon::parse('2026-12-10 18:00:00', 'Asia/Manila')->utc(),
+        ]);
+
+        Signup::create([
+            'operation_id' => $operation->id,
+            'user_id' => $volunteer->id,
+            'status' => Signup::STATUS_SIGNED_UP,
+            'created_at' => now()->subDay(),
+        ]);
+
+        Sanctum::actingAs($volunteer);
+
+        // Dart/Flutter timestamps include microseconds; retry must still be idempotent (200 OK).
+        $fractionalCheckin = '2026-12-10T09:00:00.456789+08:00';
+        $this->postJson("/api/operations/{$operation->id}/checkin", [
+            'code' => '482910',
+            'recorded_offline' => true,
+            'client_recorded_at' => $fractionalCheckin,
+        ])->assertCreated();
+
+        $this->postJson("/api/operations/{$operation->id}/checkin", [
+            'code' => '482910',
+            'recorded_offline' => true,
+            'client_recorded_at' => $fractionalCheckin,
+        ])->assertOk()
+            ->assertJsonPath('message', 'Check-in already synced.');
+
+        $fractionalCheckout = '2026-12-10T11:30:00.987654+08:00';
+        $this->postJson("/api/operations/{$operation->id}/checkout", [
+            'recorded_offline' => true,
+            'client_checkout_at' => $fractionalCheckout,
+        ])->assertOk();
+
+        $this->postJson("/api/operations/{$operation->id}/checkout", [
+            'recorded_offline' => true,
+            'client_checkout_at' => $fractionalCheckout,
+        ])->assertOk()
+            ->assertJsonPath('message', 'Check-out already synced.');
+
+        // Live online checkout is blocked (409) when checkin_at used +4m forward clock skew.
+        $skewOperation = $this->createOperation([
+            'starts_at' => Carbon::parse('2026-12-10 08:00:00', 'Asia/Manila')->utc(),
+            'ends_at' => Carbon::parse('2026-12-10 18:00:00', 'Asia/Manila')->utc(),
+        ]);
+        Signup::create([
+            'operation_id' => $skewOperation->id,
+            'user_id' => $volunteer->id,
+            'status' => Signup::STATUS_SIGNED_UP,
+            'created_at' => now()->subDay(),
+        ]);
+
+        $this->postJson("/api/operations/{$skewOperation->id}/checkin", [
+            'code' => '482910',
+            'recorded_offline' => true,
+            'client_recorded_at' => now()->addMinutes(4)->toIso8601String(),
+        ])->assertCreated();
+
+        $this->postJson("/api/operations/{$skewOperation->id}/checkout")
+            ->assertStatus(409)
+            ->assertJsonPath('message', 'Check-out time cannot be earlier than your recorded check-in time.');
+
+        // Archived operations block checkout (409).
+        $archivedCompleted = $this->createOperation([
+            'status' => Operation::STATUS_COMPLETED,
+            'archived_at' => now()->subHour(),
+            'archived_by' => $admin->id,
+        ]);
+        $archivedSignup = Signup::create([
+            'operation_id' => $archivedCompleted->id,
+            'user_id' => $volunteer->id,
+            'status' => Signup::STATUS_SIGNED_UP,
+            'created_at' => now()->subDays(2),
+        ]);
+        Attendance::create([
+            'signup_id' => $archivedSignup->id,
+            'checkin_at' => now()->subDays(2),
+            'checkout_at' => null,
+            'status' => Attendance::STATUS_PENDING,
+            'source' => Attendance::SOURCE_APP,
+        ]);
+
+        $this->postJson("/api/operations/{$archivedCompleted->id}/checkout")
+            ->assertStatus(409)
+            ->assertJsonPath('message', 'Cannot check out of an archived operation.');
+    }
+
     private function createVolunteer(): User
     {
         return User::factory()->create([

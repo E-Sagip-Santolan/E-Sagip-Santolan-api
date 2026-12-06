@@ -31,7 +31,7 @@ class AttendanceController extends Controller
         $code = (string) $request->validated('code');
         $recordedOffline = $request->boolean('recorded_offline');
         $clientRecordedAt = $recordedOffline
-            ? Carbon::parse((string) $request->validated('client_recorded_at'))->utc()
+            ? Carbon::parse((string) $request->validated('client_recorded_at'))->utc()->startOfSecond()
             : null;
 
         return DB::transaction(function () use ($user, $id, $code, $recordedOffline, $clientRecordedAt): JsonResponse {
@@ -70,7 +70,7 @@ class AttendanceController extends Controller
                 if ($recordedOffline
                     && $existing->recorded_offline
                     && $clientRecordedAt !== null
-                    && $existing->client_recorded_at?->equalTo($clientRecordedAt)
+                    && $existing->client_recorded_at?->copy()->startOfSecond()->equalTo($clientRecordedAt)
                     && is_string($operation->checkin_code)
                     && hash_equals($operation->checkin_code, $code)) {
                     return response()->json([
@@ -140,7 +140,7 @@ class AttendanceController extends Controller
 
         $recordedOffline = $request->boolean('recorded_offline');
         $clientCheckoutAt = $recordedOffline
-            ? Carbon::parse((string) $request->validated('client_checkout_at'))->utc()
+            ? Carbon::parse((string) $request->validated('client_checkout_at'))->utc()->startOfSecond()
             : null;
 
         return DB::transaction(function () use ($user, $id, $recordedOffline, $clientCheckoutAt): JsonResponse {
@@ -148,6 +148,12 @@ class AttendanceController extends Controller
 
             if (! $operation) {
                 return response()->json(['message' => 'Not found.'], 404);
+            }
+
+            if ($operation->isArchived()) {
+                return response()->json([
+                    'message' => 'Cannot check out of an archived operation.',
+                ], 409);
             }
 
             if ($operation->status === Operation::STATUS_CANCELLED) {
@@ -177,7 +183,7 @@ class AttendanceController extends Controller
             if ($attendance->checkout_at !== null) {
                 if ($recordedOffline
                     && $clientCheckoutAt !== null
-                    && $attendance->client_checkout_at?->equalTo($clientCheckoutAt)) {
+                    && $attendance->client_checkout_at?->copy()->startOfSecond()->equalTo($clientCheckoutAt)) {
                     return response()->json([
                         'data' => $this->attendancePayload($attendance, $operation->id, includeHours: true),
                         'message' => 'Check-out already synced.',
@@ -189,7 +195,9 @@ class AttendanceController extends Controller
                 ], 409);
             }
 
-            if ($clientCheckoutAt !== null && ! $clientCheckoutAt->greaterThan($attendance->checkin_at)) {
+            $effectiveCheckoutAt = $clientCheckoutAt ?? now();
+
+            if ($clientCheckoutAt !== null && ! $effectiveCheckoutAt->greaterThan($attendance->checkin_at)) {
                 return response()->json([
                     'message' => 'The given data was invalid.',
                     'errors' => [
@@ -198,7 +206,14 @@ class AttendanceController extends Controller
                 ], 422);
             }
 
-            $attendance->checkout_at = $clientCheckoutAt ?? now();
+            // Guard live check-out if a forward-skewed offline check-in timestamp has not passed yet.
+            if ($clientCheckoutAt === null && ! $effectiveCheckoutAt->greaterThan($attendance->checkin_at)) {
+                return response()->json([
+                    'message' => 'Check-out time cannot be earlier than your recorded check-in time.',
+                ], 409);
+            }
+
+            $attendance->checkout_at = $effectiveCheckoutAt;
 
             if ($recordedOffline) {
                 $attendance->recorded_offline = true;
