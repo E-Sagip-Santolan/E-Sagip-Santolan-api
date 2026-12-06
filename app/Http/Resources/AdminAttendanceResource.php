@@ -12,7 +12,7 @@ class AdminAttendanceResource extends JsonResource
      */
     public function toArray(Request $request): array
     {
-        return [
+        return array_merge([
             'id' => $this->id,
             'signup_id' => $this->signup_id,
             'operation_id' => $this->signup->operation_id,
@@ -26,6 +26,6 @@ class AdminAttendanceResource extends JsonResource
             'hours' => $this->hours(),
             'confirmed_by' => $this->confirmed_by,
             'confirmed_at' => $this->confirmed_at?->setTimezone('Asia/Manila')->toIso8601String(),
-        ];
+        ], $this->resource->offlineMetadata());
     }
 }

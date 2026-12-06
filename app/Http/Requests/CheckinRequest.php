@@ -2,10 +2,14 @@
 
 namespace App\Http\Requests;
 
+use App\Http\Requests\Concerns\ValidatesOfflineTimestamp;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Validator;
 
 class CheckinRequest extends FormRequest
 {
+    use ValidatesOfflineTimestamp;
+
     public function authorize(): bool
     {
         return true;
@@ -18,7 +22,17 @@ class CheckinRequest extends FormRequest
     {
         return [
             'code' => ['required', 'string', 'digits:6'],
+            'recorded_offline' => ['sometimes', 'boolean'],
+            'client_recorded_at' => ['nullable', 'date'],
         ];
+    }
+
+    /**
+     * Enforce offline check-in timestamp presence and clock-skew bounds.
+     */
+    public function withValidator(Validator $validator): void
+    {
+        $this->validateOfflineTimestamp($validator, 'client_recorded_at');
     }
 
     /**

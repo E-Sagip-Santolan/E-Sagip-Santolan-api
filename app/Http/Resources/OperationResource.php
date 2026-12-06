@@ -37,13 +37,13 @@ class OperationResource extends JsonResource
                     return null;
                 }
 
-                return [
+                return array_merge([
                     'id' => $attendance->id,
                     'status' => $attendance->status,
                     'checkin_at' => $attendance->checkin_at?->setTimezone('Asia/Manila')->toIso8601String(),
                     'checkout_at' => $attendance->checkout_at?->setTimezone('Asia/Manila')->toIso8601String(),
                     'hours' => $attendance->hours(),
-                ];
+                ], $attendance->offlineMetadata());
             }),
             'checkin_code' => $this->when(
                 $canManageOperations,

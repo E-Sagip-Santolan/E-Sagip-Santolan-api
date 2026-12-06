@@ -3,10 +3,12 @@
 namespace App\Http\Controllers;
 
 use App\Http\Requests\CheckinRequest;
+use App\Http\Requests\CheckoutRequest;
 use App\Models\Attendance;
 use App\Models\Operation;
 use App\Models\User;
 use App\Services\ActivityLogger;
+use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -15,7 +17,8 @@ use Illuminate\Support\Facades\DB;
 class AttendanceController extends Controller
 {
     /**
-     * Check in an approved, signed-up volunteer using the operation's 6-digit code.
+     * Check in an approved, signed-up volunteer using the operation's 6-digit code,
+     * supporting both live check-in and delayed offline sync.
      */
     public function checkin(CheckinRequest $request, int $id): JsonResponse
     {
@@ -26,8 +29,12 @@ class AttendanceController extends Controller
         }
 
         $code = (string) $request->validated('code');
+        $recordedOffline = $request->boolean('recorded_offline');
+        $clientRecordedAt = $recordedOffline
+            ? Carbon::parse((string) $request->validated('client_recorded_at'))->utc()
+            : null;
 
-        return DB::transaction(function () use ($user, $id, $code): JsonResponse {
+        return DB::transaction(function () use ($user, $id, $code, $recordedOffline, $clientRecordedAt): JsonResponse {
             $operation = Operation::query()->lockForUpdate()->find($id);
 
             if (! $operation) {
@@ -56,7 +63,22 @@ class AttendanceController extends Controller
                 ], 409);
             }
 
-            if ($signup->attendance()->lockForUpdate()->exists()) {
+            $existing = $signup->attendance()->lockForUpdate()->first();
+
+            if ($existing) {
+                // Allow idempotent mobile retries when the exact same offline check-in was already saved.
+                if ($recordedOffline
+                    && $existing->recorded_offline
+                    && $clientRecordedAt !== null
+                    && $existing->client_recorded_at?->equalTo($clientRecordedAt)
+                    && is_string($operation->checkin_code)
+                    && hash_equals($operation->checkin_code, $code)) {
+                    return response()->json([
+                        'data' => $this->attendancePayload($existing, $operation->id),
+                        'message' => 'Check-in already synced.',
+                    ], 200);
+                }
+
                 return response()->json([
                     'message' => 'You already checked in.',
                 ], 409);
@@ -71,38 +93,44 @@ class AttendanceController extends Controller
                 ], 422);
             }
 
+            if ($clientRecordedAt !== null && $clientRecordedAt->lessThan($operation->starts_at)) {
+                return response()->json([
+                    'message' => 'The given data was invalid.',
+                    'errors' => [
+                        'client_recorded_at' => ['Offline check-in time cannot be before the operation start time.'],
+                    ],
+                ], 422);
+            }
+
             $attendance = $signup->attendance()->create([
-                'checkin_at' => now(),
+                'checkin_at' => $clientRecordedAt ?? now(),
                 'status' => Attendance::STATUS_PENDING,
                 'source' => Attendance::SOURCE_APP,
+                'recorded_offline' => $recordedOffline,
+                'client_recorded_at' => $clientRecordedAt,
+                'synced_at' => $recordedOffline ? now() : null,
             ]);
 
             ActivityLogger::log(
                 $user,
                 'attendance_checkin',
                 'Attendance',
-                "Checked in for operation #{$operation->id}.",
+                $recordedOffline
+                    ? "Checked in for operation #{$operation->id} (offline sync)."
+                    : "Checked in for operation #{$operation->id}.",
             );
 
             return response()->json([
-                'data' => [
-                    'id' => $attendance->id,
-                    'signup_id' => $attendance->signup_id,
-                    'operation_id' => $operation->id,
-                    'checkin_at' => $attendance->checkin_at?->setTimezone('Asia/Manila')->toIso8601String(),
-                    'checkout_at' => null,
-                    'status' => $attendance->status,
-                    'source' => $attendance->source,
-                ],
+                'data' => $this->attendancePayload($attendance, $operation->id),
                 'message' => 'Checked in successfully.',
             ], 201);
         });
     }
 
     /**
-     * Check out a volunteer who has an open check-in for the operation.
+     * Check out a volunteer who has an open check-in, supporting live and offline sync.
      */
-    public function checkout(Request $request, int $id): JsonResponse
+    public function checkout(CheckoutRequest $request, int $id): JsonResponse
     {
         $user = $request->user();
 
@@ -110,7 +138,12 @@ class AttendanceController extends Controller
             return response()->json(['message' => 'Unauthenticated.'], 401);
         }
 
-        return DB::transaction(function () use ($user, $id): JsonResponse {
+        $recordedOffline = $request->boolean('recorded_offline');
+        $clientCheckoutAt = $recordedOffline
+            ? Carbon::parse((string) $request->validated('client_checkout_at'))->utc()
+            : null;
+
+        return DB::transaction(function () use ($user, $id, $recordedOffline, $clientCheckoutAt): JsonResponse {
             $operation = Operation::query()->lockForUpdate()->find($id);
 
             if (! $operation) {
@@ -142,32 +175,50 @@ class AttendanceController extends Controller
             }
 
             if ($attendance->checkout_at !== null) {
+                if ($recordedOffline
+                    && $clientCheckoutAt !== null
+                    && $attendance->client_checkout_at?->equalTo($clientCheckoutAt)) {
+                    return response()->json([
+                        'data' => $this->attendancePayload($attendance, $operation->id, includeHours: true),
+                        'message' => 'Check-out already synced.',
+                    ], 200);
+                }
+
                 return response()->json([
                     'message' => 'You have already checked out.',
                 ], 409);
             }
 
-            $attendance->checkout_at = now();
+            if ($clientCheckoutAt !== null && ! $clientCheckoutAt->greaterThan($attendance->checkin_at)) {
+                return response()->json([
+                    'message' => 'The given data was invalid.',
+                    'errors' => [
+                        'client_checkout_at' => ['Offline check-out time must be after check-in time.'],
+                    ],
+                ], 422);
+            }
+
+            $attendance->checkout_at = $clientCheckoutAt ?? now();
+
+            if ($recordedOffline) {
+                $attendance->recorded_offline = true;
+                $attendance->client_checkout_at = $clientCheckoutAt;
+                $attendance->synced_at = now();
+            }
+
             $attendance->save();
 
             ActivityLogger::log(
                 $user,
                 'attendance_checkout',
                 'Attendance',
-                "Checked out of operation #{$operation->id}.",
+                $recordedOffline
+                    ? "Checked out of operation #{$operation->id} (offline sync)."
+                    : "Checked out of operation #{$operation->id}.",
             );
 
             return response()->json([
-                'data' => [
-                    'id' => $attendance->id,
-                    'signup_id' => $attendance->signup_id,
-                    'operation_id' => $operation->id,
-                    'checkin_at' => $attendance->checkin_at?->setTimezone('Asia/Manila')->toIso8601String(),
-                    'checkout_at' => $attendance->checkout_at?->setTimezone('Asia/Manila')->toIso8601String(),
-                    'status' => $attendance->status,
-                    'source' => $attendance->source,
-                    'hours' => $attendance->hours(),
-                ],
+                'data' => $this->attendancePayload($attendance, $operation->id, includeHours: true),
                 'message' => 'Checked out successfully.',
             ], 200);
         });
@@ -192,7 +243,7 @@ class AttendanceController extends Controller
 
         $totalHours = $this->confirmedTotalHours($user, $records);
 
-        $formatted = $records->map(fn (Attendance $record) => [
+        $formatted = $records->map(fn (Attendance $record) => array_merge([
             'id' => $record->id,
             'operation_id' => $record->signup->operation_id,
             'operation_title' => $record->signup->operation->title,
@@ -204,7 +255,7 @@ class AttendanceController extends Controller
             'status' => $record->status,
             'source' => $record->source,
             'hours' => $record->hours(),
-        ])->values();
+        ], $record->offlineMetadata()))->values();
 
         return response()->json([
             'data' => [
@@ -213,6 +264,30 @@ class AttendanceController extends Controller
             ],
             'message' => 'OK',
         ], 200);
+    }
+
+    /**
+     * Format a consistent attendance payload for check-in and check-out responses.
+     *
+     * @return array<string, mixed>
+     */
+    private function attendancePayload(Attendance $attendance, int $operationId, bool $includeHours = false): array
+    {
+        $payload = [
+            'id' => $attendance->id,
+            'signup_id' => $attendance->signup_id,
+            'operation_id' => $operationId,
+            'checkin_at' => $attendance->checkin_at?->setTimezone('Asia/Manila')->toIso8601String(),
+            'checkout_at' => $attendance->checkout_at?->setTimezone('Asia/Manila')->toIso8601String(),
+            'status' => $attendance->status,
+            'source' => $attendance->source,
+        ];
+
+        if ($includeHours) {
+            $payload['hours'] = $attendance->hours();
+        }
+
+        return array_merge($payload, $attendance->offlineMetadata());
     }
 
     /**

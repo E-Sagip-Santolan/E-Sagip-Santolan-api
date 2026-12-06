@@ -30,6 +30,10 @@ class Attendance extends Model
         'source',
         'confirmed_by',
         'confirmed_at',
+        'recorded_offline',
+        'client_recorded_at',
+        'client_checkout_at',
+        'synced_at',
     ];
 
     /**
@@ -41,6 +45,10 @@ class Attendance extends Model
             'checkin_at' => 'datetime',
             'checkout_at' => 'datetime',
             'confirmed_at' => 'datetime',
+            'recorded_offline' => 'boolean',
+            'client_recorded_at' => 'datetime',
+            'client_checkout_at' => 'datetime',
+            'synced_at' => 'datetime',
         ];
     }
 
@@ -91,5 +99,20 @@ class Attendance extends Model
         }
 
         return round($checkin->diffInSeconds($checkout) / 3600, 2);
+    }
+
+    /**
+     * Return offline sync metadata for volunteer and admin API responses.
+     *
+     * @return array<string, mixed>
+     */
+    public function offlineMetadata(): array
+    {
+        return [
+            'recorded_offline' => (bool) $this->recorded_offline,
+            'client_recorded_at' => $this->client_recorded_at?->setTimezone('Asia/Manila')->toIso8601String(),
+            'client_checkout_at' => $this->client_checkout_at?->setTimezone('Asia/Manila')->toIso8601String(),
+            'synced_at' => $this->synced_at?->setTimezone('Asia/Manila')->toIso8601String(),
+        ];
     }
 }
