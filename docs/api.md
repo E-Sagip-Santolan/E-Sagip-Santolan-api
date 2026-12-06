@@ -1389,7 +1389,7 @@ Errors:
 
 #### GET /api/my-tasks
 
-Who: approved active volunteers only. Returns the caller's own active (`scheduled` or `ongoing`) operations with an active sign-up, using the Operation object shape plus a `my_attendance` summary (`null` if not checked in yet, or `{ id, status, checkin_at, checkout_at, hours }`). Cancelled operations are omitted. A completed operation remains visible while the caller has an active sign-up and a pending attendance record with `checkin_at` set and `checkout_at` null, so the volunteer can check out.
+Who: approved active volunteers only. Returns the caller's own active (`scheduled` or `ongoing`) operations with an active sign-up, using the Operation object shape plus a `my_attendance` summary (`null` if not checked in yet, or `{ id, status, checkin_at, checkout_at, hours, recorded_offline, client_recorded_at, client_checkout_at, synced_at }`). Cancelled operations are omitted. A completed operation remains visible while the caller has an active sign-up and a pending attendance record with `checkin_at` set and `checkout_at` null, so the volunteer can check out.
 
 Request: no body.
 
@@ -1420,7 +1420,9 @@ An attendance record references one sign-up. Completing an operation creates an 
 
 Who: approved, active volunteers only. The volunteer must have an active sign-up for the operation. The operation must be scheduled and have started, and the volunteer must not already have an attendance record. The submitted code must match the operation's current six-digit check-in code.
 
-Request:
+For offline mode sync, pass `"recorded_offline": true` and `"client_recorded_at"` (ISO 8601 timestamp). `client_recorded_at` must not be earlier than the operation's `starts_at`, older than 30 days, or more than 5 minutes ahead of server time. Retrying the exact same offline check-in (`recorded_offline: true` + identical `client_recorded_at` + valid code) is idempotent and returns `200`.
+
+Request (online):
 
 ```json
 {
@@ -1428,7 +1430,17 @@ Request:
 }
 ```
 
-Success (201):
+Request (offline sync):
+
+```json
+{
+  "code": "482910",
+  "recorded_offline": true,
+  "client_recorded_at": "2026-12-10T08:05:00+08:00"
+}
+```
+
+Success (201, or 200 on idempotent offline retry):
 
 ```json
 {
@@ -1439,7 +1451,11 @@ Success (201):
     "checkin_at": "2026-12-10T08:05:00+08:00",
     "checkout_at": null,
     "status": "pending",
-    "source": "app"
+    "source": "app",
+    "recorded_offline": true,
+    "client_recorded_at": "2026-12-10T08:05:00+08:00",
+    "client_checkout_at": null,
+    "synced_at": "2026-12-10T09:15:00+08:00"
   },
   "message": "Checked in successfully."
 }
@@ -1452,15 +1468,24 @@ Errors:
 | 401 | Missing, wrong, or expired token. |
 | 403 | Caller is an admin/superadmin, disabled, or volunteer is not approved. |
 | 404 | Operation not found. |
-| 409 | Volunteer is not signed up, operation has not started/is completed/is cancelled, or an attendance record already exists. |
-| 422 | Code is missing, is not six digits, or does not match the current operation code. |
+| 409 | Volunteer is not signed up, operation has not started/is completed/is cancelled, or a different attendance record already exists. |
+| 422 | Code is missing/invalid/wrong, or offline timestamp validation failed (`recorded_offline` mismatch, clock skew > 5 minutes, > 30 days old, or before `starts_at`). |
 | 429 | Too many requests. |
 
 ### POST /api/operations/{id}/checkout
 
 Who: approved, active volunteers only. The caller must have an attendance record with `checkin_at` set and `checkout_at` null. Checkout is blocked while the operation is cancelled; a completed operation is not blocked by this rule.
 
-Request: no body.
+For offline mode sync, pass `"recorded_offline": true` and `"client_checkout_at"` (ISO 8601 timestamp). `client_checkout_at` must be after `checkin_at`, no older than 30 days, and at most 5 minutes ahead of server time. Retrying the exact same offline check-out returns `200` idempotently.
+
+Request: empty body for live check-out, or optional offline sync payload:
+
+```json
+{
+  "recorded_offline": true,
+  "client_checkout_at": "2026-12-10T12:35:00+08:00"
+}
+```
 
 Success (200):
 
@@ -1474,7 +1499,11 @@ Success (200):
     "checkout_at": "2026-12-10T12:35:00+08:00",
     "status": "pending",
     "source": "app",
-    "hours": 0
+    "hours": 0,
+    "recorded_offline": true,
+    "client_recorded_at": "2026-12-10T08:05:00+08:00",
+    "client_checkout_at": "2026-12-10T12:35:00+08:00",
+    "synced_at": "2026-12-10T13:05:00+08:00"
   },
   "message": "Checked out successfully."
 }
@@ -1489,7 +1518,8 @@ Errors:
 | 401 | Missing, wrong, or expired token. |
 | 403 | Caller is an admin/superadmin, disabled, or volunteer is not approved. |
 | 404 | Operation or caller's attendance record not found. |
-| 409 | Volunteer has not checked in, has already checked out, or the operation is cancelled. |
+| 409 | Volunteer has not checked in, has already checked out (with a different timestamp), or the operation is cancelled. |
+| 422 | Offline timestamp validation failed (`recorded_offline` mismatch, clock skew > 5 minutes, > 30 days old, or not after `checkin_at`). |
 | 429 | Too many requests. |
 
 ### GET /api/me/attendance
@@ -1513,7 +1543,11 @@ Success (200):
         "checkout_at": "2026-12-10T12:35:00+08:00",
         "status": "confirmed",
         "source": "app",
-        "hours": 4.5
+        "hours": 4.5,
+        "recorded_offline": false,
+        "client_recorded_at": null,
+        "client_checkout_at": null,
+        "synced_at": null
       }
     ],
     "total_hours": 4.5
@@ -1558,7 +1592,11 @@ Success (200):
       "source": "app",
       "hours": 0,
       "confirmed_by": null,
-      "confirmed_at": null
+      "confirmed_at": null,
+      "recorded_offline": false,
+      "client_recorded_at": null,
+      "client_checkout_at": null,
+      "synced_at": null
     }
   ],
   "counts": { "confirmed": 4, "pending": 3, "total": 9 },
