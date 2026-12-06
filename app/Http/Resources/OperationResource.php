@@ -14,6 +14,7 @@ class OperationResource extends JsonResource
     {
         $signedUpCount = (int) ($this->resource->getAttribute('signed_up_count') ?? 0);
         $remainingSlots = max((int) $this->volunteer_slots - $signedUpCount, 0);
+        $canManageOperations = $request->user()?->hasPermission('operation_management') ?? false;
 
         return [
             'id' => $this->id,
@@ -45,8 +46,16 @@ class OperationResource extends JsonResource
                 ];
             }),
             'checkin_code' => $this->when(
-                $request->user()?->hasPermission('operation_management') ?? false,
+                $canManageOperations,
                 $this->checkin_code,
+            ),
+            'archived_at' => $this->when(
+                $canManageOperations,
+                fn () => $this->archived_at?->toIso8601String(),
+            ),
+            'archived_by' => $this->when(
+                $canManageOperations,
+                $this->archived_by !== null ? (int) $this->archived_by : null,
             ),
             'skills' => SkillResource::collection($this->whenLoaded('skills')),
             'created_at' => $this->created_at?->toIso8601String(),

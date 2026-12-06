@@ -185,6 +185,16 @@ class OperationController extends Controller
         );
     }
 
+    public function archive(Request $request, int $id): JsonResponse
+    {
+        return $this->setArchivedState($request, $id, true);
+    }
+
+    public function unarchive(Request $request, int $id): JsonResponse
+    {
+        return $this->setArchivedState($request, $id, false);
+    }
+
     public function regenerateCheckinCode(Request $request, int $id): JsonResponse
     {
         $admin = $request->user();
@@ -316,8 +326,18 @@ class OperationController extends Controller
         $query = $this->operationQuery($request);
 
         if ($user instanceof User && $user->isApprovedVolunteer()) {
-            $query->where('operations.status', Operation::STATUS_SCHEDULED)
+            if (! empty($filters['archived'])) {
+                return response()->json(['message' => 'You do not have access to this action.'], 403);
+            }
+
+            $query->whereNull('operations.archived_at')
+                ->where('operations.status', Operation::STATUS_SCHEDULED)
                 ->where('operations.ends_at', '>', $now);
+        } else {
+            $showArchived = ! empty($filters['archived']);
+            $showArchived
+                ? $query->whereNotNull('operations.archived_at')
+                : $query->whereNull('operations.archived_at');
         }
 
         if (isset($filters['status'])) {
@@ -343,10 +363,15 @@ class OperationController extends Controller
 
         $perPage = (int) ($filters['per_page'] ?? 15);
         $page = (int) ($filters['page'] ?? 1);
-        $operations = $query
-            ->orderBy('operations.starts_at')
-            ->orderBy('operations.id')
-            ->paginate($perPage, ['operations.*'], 'page', $page);
+
+        if (! empty($filters['archived'])) {
+            $query->orderByDesc('operations.archived_at')
+                ->orderByDesc('operations.id');
+        } else {
+            $this->applyPriorityOrder($query, $now);
+        }
+
+        $operations = $query->paginate($perPage, ['operations.*'], 'page', $page);
 
         return response()->json([
             'data' => OperationResource::collection($operations->items()),
@@ -696,6 +721,114 @@ class OperationController extends Controller
 
             return response()->json([
                 'data' => $data,
+                'message' => $message,
+            ], 200);
+        });
+    }
+
+    /**
+     * Sort operations by priority: ongoing (soonest ending), scheduled (soonest starting),
+     * completed (most recently finished), then cancelled (most recently cancelled).
+     */
+    private function applyPriorityOrder(Builder $query, DateTimeInterface $now): void
+    {
+        $query
+            ->orderByRaw(
+                'CASE
+                    WHEN operations.status = ? AND operations.starts_at <= ? AND operations.ends_at > ? THEN 1
+                    WHEN operations.status = ? AND operations.starts_at > ? THEN 2
+                    WHEN operations.status = ? THEN 4
+                    ELSE 3
+                END ASC',
+                [
+                    Operation::STATUS_SCHEDULED,
+                    $now,
+                    $now,
+                    Operation::STATUS_SCHEDULED,
+                    $now,
+                    Operation::STATUS_CANCELLED,
+                ],
+            )
+            ->orderByRaw(
+                'CASE WHEN operations.status = ? AND operations.starts_at <= ? AND operations.ends_at > ? THEN operations.ends_at END ASC',
+                [Operation::STATUS_SCHEDULED, $now, $now],
+            )
+            ->orderByRaw(
+                'CASE WHEN operations.status = ? AND operations.starts_at > ? THEN operations.starts_at END ASC',
+                [Operation::STATUS_SCHEDULED, $now],
+            )
+            ->orderByRaw(
+                'CASE WHEN operations.status = ? OR (operations.status != ? AND operations.ends_at <= ?) THEN operations.ends_at END DESC',
+                [Operation::STATUS_COMPLETED, Operation::STATUS_CANCELLED, $now],
+            )
+            ->orderByRaw(
+                'CASE WHEN operations.status = ? THEN operations.updated_at END DESC',
+                [Operation::STATUS_CANCELLED],
+            )
+            ->orderBy('operations.id');
+    }
+
+    private function setArchivedState(Request $request, int $id, bool $shouldArchive): JsonResponse
+    {
+        $admin = $request->user();
+
+        if (! $admin instanceof User) {
+            return response()->json(['message' => 'Unauthenticated.'], 401);
+        }
+
+        return DB::transaction(function () use ($request, $id, $shouldArchive, $admin): JsonResponse {
+            $operation = Operation::query()->lockForUpdate()->find($id);
+
+            if (! $operation) {
+                return response()->json(['message' => 'Not found.'], 404);
+            }
+
+            if ($shouldArchive) {
+                if ($operation->isArchived()) {
+                    return response()->json(['message' => 'Operation is already archived.'], 409);
+                }
+
+                $displayStatus = $operation->displayStatus();
+
+                if (! in_array($displayStatus, [Operation::STATUS_COMPLETED, Operation::STATUS_CANCELLED], true)) {
+                    return response()->json([
+                        'message' => 'Only completed or cancelled operations can be archived.',
+                    ], 409);
+                }
+
+                $operation->archived_at = now();
+                $operation->archived_by = $admin->id;
+                $action = 'operation_archived';
+                $message = 'Operation archived.';
+            } else {
+                if (! $operation->isArchived()) {
+                    return response()->json(['message' => 'Operation is not archived.'], 409);
+                }
+
+                $operation->archived_at = null;
+                $operation->archived_by = null;
+                $action = 'operation_unarchived';
+                $message = 'Operation unarchived.';
+            }
+
+            $operation->save();
+
+            ActivityLog::record(
+                $admin->id,
+                $action,
+                'operations',
+                ucfirst(str_replace('_', ' ', $action)).' for operation #'.$operation->id.'.',
+                $request->ip(),
+            );
+
+            return response()->json([
+                'data' => [
+                    'id' => $operation->id,
+                    'status' => $operation->status,
+                    'display_status' => $operation->displayStatus(),
+                    'archived_at' => $operation->archived_at?->toIso8601String(),
+                    'archived_by' => $operation->archived_by !== null ? (int) $operation->archived_by : null,
+                ],
                 'message' => $message,
             ], 200);
         });

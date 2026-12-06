@@ -56,6 +56,7 @@ class AuthController extends Controller
                 'role' => User::ROLE_VOLUNTEER,
                 'status' => User::STATUS_PENDING,
                 'is_active' => true,
+                'last_login_at' => now(),
             ]);
 
             $user->volunteerProfile()->create([
@@ -117,6 +118,10 @@ class AuthController extends Controller
             return response()->json([
                 'message' => 'This account is scheduled for deletion. Please contact BDRRMC within 60 days to restore it.',
             ], 403);
+        }
+
+        if ($user->isArchived()) {
+            return response()->json(['message' => 'This account is archived. Please contact BDRRMC to reactivate.'], 403);
         }
 
         if (! $user->is_active) {
@@ -188,6 +193,8 @@ class AuthController extends Controller
         string $action,
         string $details,
     ): JsonResponse {
+        $user->forceFill(['last_login_at' => now()])->save();
+
         $token = $user->createToken($tokenName)->plainTextToken;
 
         ActivityLogger::log(
