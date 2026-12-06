@@ -31,6 +31,8 @@ class Operation extends Model
         'status',
         'checkin_code',
         'created_by',
+        'archived_at',
+        'archived_by',
     ];
 
     /**
@@ -42,12 +44,24 @@ class Operation extends Model
             'starts_at' => 'datetime',
             'ends_at' => 'datetime',
             'volunteer_slots' => 'integer',
+            'archived_at' => 'datetime',
+            'archived_by' => 'integer',
         ];
     }
 
     public function creator(): BelongsTo
     {
         return $this->belongsTo(User::class, 'created_by');
+    }
+
+    public function archiver(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'archived_by');
+    }
+
+    public function isArchived(): bool
+    {
+        return $this->archived_at !== null;
     }
 
     public function skills(): BelongsToMany
@@ -96,7 +110,8 @@ class Operation extends Model
 
     public function isVisibleToVolunteers(): bool
     {
-        return in_array($this->displayStatus(), [self::STATUS_SCHEDULED, self::DISPLAY_ONGOING], true);
+        return ! $this->isArchived()
+            && in_array($this->displayStatus(), [self::STATUS_SCHEDULED, self::DISPLAY_ONGOING], true);
     }
 
     public function bumpSafetyReminderVersion(): string

@@ -66,6 +66,8 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
         Route::put('/operations/{id}', [OperationController::class, 'update'])->whereNumber('id');
         Route::post('/operations/{id}/cancel', [OperationController::class, 'cancel'])->whereNumber('id');
         Route::post('/operations/{id}/complete', [OperationController::class, 'complete'])->whereNumber('id');
+        Route::post('/operations/{id}/archive', [OperationController::class, 'archive'])->whereNumber('id');
+        Route::post('/operations/{id}/unarchive', [OperationController::class, 'unarchive'])->whereNumber('id');
         Route::post('/operations/{id}/checkin-code/regenerate', [OperationController::class, 'regenerateCheckinCode'])
             ->whereNumber('id');
         Route::get('/operations/{id}/signups', [OperationController::class, 'signups'])->whereNumber('id');
@@ -132,6 +134,8 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
         Route::get('/volunteers/{id}/id-document', [VolunteerController::class, 'idDocument'])->whereNumber('id');
         Route::post('/volunteers/{id}/approve', [VolunteerController::class, 'approve'])->whereNumber('id');
         Route::post('/volunteers/{id}/reject', [VolunteerController::class, 'reject'])->whereNumber('id');
+        Route::post('/volunteers/{id}/archive', [VolunteerController::class, 'archive'])->whereNumber('id');
+        Route::post('/volunteers/{id}/reactivate', [VolunteerController::class, 'reactivate'])->whereNumber('id');
     });
 
     Route::middleware('role:superadmin')->group(function () {
