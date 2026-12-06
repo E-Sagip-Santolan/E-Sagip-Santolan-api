@@ -727,6 +727,46 @@ class OperationController extends Controller
         });
     }
 
+    /**
+     * Sort operations by priority: ongoing (soonest ending), scheduled (soonest starting),
+     * completed (most recently finished), then cancelled (most recently cancelled).
+     */
+    private function applyPriorityOrder(Builder $query, DateTimeInterface $now): void
+    {
+        $query
+            ->orderByRaw(
+                'CASE
+                    WHEN operations.status = ? AND operations.starts_at <= ? AND operations.ends_at > ? THEN 1
+                    WHEN operations.status = ? AND operations.starts_at > ? THEN 2
+                    WHEN operations.status = ? THEN 4
+                    ELSE 3
+                END ASC',
+                [
+                    Operation::STATUS_SCHEDULED,
+                    $now,
+                    $now,
+                    Operation::STATUS_SCHEDULED,
+                    $now,
+                    Operation::STATUS_CANCELLED,
+                ],
+            )
+            ->orderByRaw(
+                'CASE WHEN operations.status = ? AND operations.starts_at <= ? AND operations.ends_at > ? THEN operations.ends_at END ASC',
+                [Operation::STATUS_SCHEDULED, $now, $now],
+            )
+            ->orderByRaw(
+                'CASE WHEN operations.status = ? AND operations.starts_at > ? THEN operations.starts_at END ASC',
+                [Operation::STATUS_SCHEDULED, $now],
+            )
+            ->orderByRaw(
+                'CASE WHEN operations.status = ? OR (operations.status != ? AND operations.ends_at <= ?) THEN operations.ends_at END DESC',
+                [Operation::STATUS_COMPLETED, Operation::STATUS_CANCELLED, $now],
+            )
+            ->orderByRaw(
+                'CASE WHEN operations.status = ? THEN operations.updated_at END DESC',
+                [Operation::STATUS_CANCELLED],
+            )
+            ->orderBy('operations.id');
     private function setArchivedState(Request $request, int $id, bool $shouldArchive): JsonResponse
     {
         $admin = $request->user();

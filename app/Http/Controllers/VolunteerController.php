@@ -8,6 +8,7 @@ use App\Http\Requests\RejectVolunteerRequest;
 use App\Http\Resources\VolunteerResource;
 use App\Models\User;
 use App\Services\ActivityLogger;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -66,6 +67,8 @@ class VolunteerController extends Controller
             });
         }
 
+        $this->applyPriorityOrder($query);
+
         $perPage = (int) ($filters['per_page'] ?? 15);
         $volunteers = $query->paginate($perPage);
 
@@ -79,6 +82,35 @@ class VolunteerController extends Controller
                 'last_page' => $volunteers->lastPage(),
             ],
         ], 200);
+    }
+
+    /**
+     * Sort volunteers by priority: pending (oldest waiting first), then approved (newest first), then rejected (newest first).
+     */
+    private function applyPriorityOrder(Builder $query): void
+    {
+        $query
+            ->orderByRaw(
+                'CASE
+                    WHEN users.status = ? THEN 1
+                    WHEN users.status = ? THEN 2
+                    ELSE 3
+                END ASC',
+                [User::STATUS_PENDING, User::STATUS_APPROVED],
+            )
+            ->orderByRaw(
+                'CASE WHEN users.status = ? THEN users.created_at END ASC',
+                [User::STATUS_PENDING],
+            )
+            ->orderByRaw(
+                'CASE WHEN users.status != ? THEN users.created_at END DESC',
+                [User::STATUS_PENDING],
+            )
+            ->orderByRaw(
+                'CASE WHEN users.status = ? THEN users.id END ASC',
+                [User::STATUS_PENDING],
+            )
+            ->orderByDesc('users.id');
     }
 
     /**
