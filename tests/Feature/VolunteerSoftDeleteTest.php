@@ -190,6 +190,77 @@ class VolunteerSoftDeleteTest extends TestCase
         $this->postJson('/api/volunteers/999999/restore')->assertNotFound();
     }
 
+    public function test_pending_soft_deleted_or_archived_volunteers_cannot_be_approved_or_rejected(): void
+    {
+        $admin = $this->createAdminWithApprovalPermission();
+        $softDeletedPending = $this->createVolunteer([
+            'status' => User::STATUS_PENDING,
+            'is_active' => false,
+            'deleted_at' => now()->subDay(),
+            'deletion_requested_at' => now()->subDay(),
+        ]);
+        $archivedPending = $this->createVolunteer([
+            'status' => User::STATUS_PENDING,
+            'is_active' => false,
+            'archived_at' => now()->subDay(),
+            'archive_reason' => 'admin_archived',
+        ]);
+
+        Sanctum::actingAs($admin);
+
+        $this->postJson("/api/volunteers/{$softDeletedPending->id}/approve")
+            ->assertStatus(409)
+            ->assertJsonPath('message', 'Soft-deleted volunteers cannot be approved.');
+
+        $this->postJson("/api/volunteers/{$softDeletedPending->id}/reject", ['reason' => 'Test'])
+            ->assertStatus(409)
+            ->assertJsonPath('message', 'Soft-deleted volunteers cannot be rejected.');
+
+        $this->postJson("/api/volunteers/{$archivedPending->id}/approve")
+            ->assertStatus(409)
+            ->assertJsonPath('message', 'Archived volunteers cannot be approved.');
+
+        $this->postJson("/api/volunteers/{$archivedPending->id}/reject", ['reason' => 'Test'])
+            ->assertStatus(409)
+            ->assertJsonPath('message', 'Archived volunteers cannot be rejected.');
+
+        $this->assertSame(User::STATUS_PENDING, $softDeletedPending->fresh()->status);
+        $this->assertSame(User::STATUS_PENDING, $archivedPending->fresh()->status);
+    }
+
+    public function test_restore_resyncs_stuck_on_operation_availability_when_operation_has_ended(): void
+    {
+        $admin = $this->createAdminWithApprovalPermission();
+        $volunteer = $this->createVolunteer([
+            'status' => User::STATUS_APPROVED,
+            'is_active' => false,
+            'deleted_at' => now()->subDays(5),
+            'deletion_requested_at' => now()->subDays(5),
+        ]);
+        $volunteer->volunteerProfile->forceFill([
+            'availability' => VolunteerProfile::AVAILABILITY_ON_OPERATION,
+        ])->save();
+
+        $endedOp = $this->createOperation('Ended Relief', now()->subDays(6), now()->subDays(4));
+        Signup::create([
+            'operation_id' => $endedOp->id,
+            'user_id' => $volunteer->id,
+            'status' => Signup::STATUS_SIGNED_UP,
+            'created_at' => now()->subDays(7),
+        ]);
+
+        Sanctum::actingAs($admin);
+
+        $this->postJson("/api/volunteers/{$volunteer->id}/restore")
+            ->assertOk()
+            ->assertJsonPath('data.availability', VolunteerProfile::AVAILABILITY_AVAILABLE);
+
+        $this->assertSame(
+            VolunteerProfile::AVAILABILITY_AVAILABLE,
+            $volunteer->fresh()->volunteerProfile->availability,
+        );
+    }
+
     public function test_anonymize_personal_data_scrubs_pii_while_preserving_attendance_history(): void
     {
         $skill = Skill::create(['name' => 'First Aid', 'category' => 'Medical']);

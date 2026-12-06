@@ -91,6 +91,12 @@ class OperationController extends Controller
                 return response()->json(['message' => 'Not found.'], 404);
             }
 
+            if ($operation->isArchived()) {
+                return response()->json([
+                    'message' => 'Archived operations cannot be edited. Unarchive the operation first.',
+                ], 409);
+            }
+
             $effectiveStartsAt = array_key_exists('starts_at', $data)
                 ? Carbon::parse($data['starts_at'])->utc()
                 : $operation->starts_at->copy();
@@ -658,6 +664,12 @@ class OperationController extends Controller
 
             if (! $operation) {
                 return response()->json(['message' => 'Not found.'], 404);
+            }
+
+            if ($operation->isArchived()) {
+                return response()->json([
+                    'message' => 'Archived operations cannot be modified. Unarchive the operation first.',
+                ], 409);
             }
 
             if ($status === Operation::STATUS_CANCELLED && $operation->status === Operation::STATUS_COMPLETED) {

@@ -154,20 +154,13 @@ class VolunteerController extends Controller
      */
     public function approve(Request $request, int $id): JsonResponse
     {
-        $volunteer = User::where('role', User::ROLE_VOLUNTEER)->find($id);
+        return DB::transaction(function () use ($request, $id): JsonResponse {
+            $volunteer = $this->findActionablePendingVolunteer($id, 'approved', 'Only pending volunteers can be approved.');
 
-        if (! $volunteer) {
-            return response()->json(['message' => 'Not found.'], 404);
-        }
+            if ($volunteer instanceof JsonResponse) {
+                return $volunteer;
+            }
 
-        if ($volunteer->status !== User::STATUS_PENDING) {
-            return response()->json([
-                'message' => 'Only pending volunteers can be approved.',
-                'errors' => ['status' => ["Volunteer is already {$volunteer->status}."]],
-            ], 422);
-        }
-
-        DB::transaction(function () use ($request, $volunteer) {
             $volunteer->update([
                 'status' => User::STATUS_APPROVED,
                 'approved_by' => $request->user()->id,
@@ -181,14 +174,14 @@ class VolunteerController extends Controller
                 'volunteers',
                 "Approved volunteer #{$volunteer->id} ({$volunteer->email}).",
             );
+
+            $volunteer->refresh()->load(['volunteerProfile', 'skills']);
+
+            return response()->json([
+                'data' => new VolunteerResource($volunteer),
+                'message' => 'Volunteer approved.',
+            ], 200);
         });
-
-        $volunteer->refresh()->load(['volunteerProfile', 'skills']);
-
-        return response()->json([
-            'data' => new VolunteerResource($volunteer),
-            'message' => 'Volunteer approved.',
-        ], 200);
     }
 
     /**
@@ -196,23 +189,16 @@ class VolunteerController extends Controller
      */
     public function reject(RejectVolunteerRequest $request, int $id): JsonResponse
     {
-        $volunteer = User::where('role', User::ROLE_VOLUNTEER)->find($id);
-
-        if (! $volunteer) {
-            return response()->json(['message' => 'Not found.'], 404);
-        }
-
-        if ($volunteer->status !== User::STATUS_PENDING) {
-            return response()->json([
-                'message' => 'Only pending volunteers can be rejected.',
-                'errors' => ['status' => ["Volunteer is already {$volunteer->status}."]],
-            ], 422);
-        }
-
         $reason = $request->validated('reason');
         $reason = is_string($reason) && trim($reason) !== '' ? trim($reason) : null;
 
-        DB::transaction(function () use ($request, $volunteer, $reason) {
+        return DB::transaction(function () use ($request, $id, $reason): JsonResponse {
+            $volunteer = $this->findActionablePendingVolunteer($id, 'rejected', 'Only pending volunteers can be rejected.');
+
+            if ($volunteer instanceof JsonResponse) {
+                return $volunteer;
+            }
+
             $volunteer->update([
                 'status' => User::STATUS_REJECTED,
                 'rejection_reason' => $reason,
@@ -229,14 +215,14 @@ class VolunteerController extends Controller
                 'volunteers',
                 $details,
             );
+
+            $volunteer->refresh()->load(['volunteerProfile', 'skills']);
+
+            return response()->json([
+                'data' => new VolunteerResource($volunteer),
+                'message' => 'Volunteer rejected.',
+            ], 200);
         });
-
-        $volunteer->refresh()->load(['volunteerProfile', 'skills']);
-
-        return response()->json([
-            'data' => new VolunteerResource($volunteer),
-            'message' => 'Volunteer rejected.',
-        ], 200);
     }
 
     /**
@@ -319,6 +305,9 @@ class VolunteerController extends Controller
                 'last_login_at' => now(),
             ])->save();
 
+            // Recompute availability in case scheduled operations ended while the volunteer was archived.
+            $volunteer->syncOperationAvailability();
+
             ActivityLogger::log(
                 $request->user(),
                 'volunteer_reactivated',
@@ -377,6 +366,9 @@ class VolunteerController extends Controller
                 'last_login_at' => now(),
             ])->save();
 
+            // Recompute availability in case scheduled operations ended while the volunteer was deactivated.
+            $volunteer->syncOperationAvailability();
+
             ActivityLogger::log(
                 $request->user(),
                 'volunteer_restored',
@@ -427,5 +419,41 @@ class VolunteerController extends Controller
             'Content-Length' => (string) strlen($binary),
             'Cache-Control' => 'private, no-store',
         ]);
+    }
+
+    /**
+     * Lock and verify that a volunteer exists, is active/unarchived/not deleted, and is pending.
+     */
+    private function findActionablePendingVolunteer(int $id, string $actionVerb, string $nonPendingMessage): User|JsonResponse
+    {
+        $volunteer = User::query()
+            ->where('role', User::ROLE_VOLUNTEER)
+            ->lockForUpdate()
+            ->find($id);
+
+        if (! $volunteer) {
+            return response()->json(['message' => 'Not found.'], 404);
+        }
+
+        if ($volunteer->isSoftDeleted()) {
+            return response()->json([
+                'message' => "Soft-deleted volunteers cannot be {$actionVerb}.",
+            ], 409);
+        }
+
+        if ($volunteer->isArchived()) {
+            return response()->json([
+                'message' => "Archived volunteers cannot be {$actionVerb}.",
+            ], 409);
+        }
+
+        if ($volunteer->status !== User::STATUS_PENDING) {
+            return response()->json([
+                'message' => $nonPendingMessage,
+                'errors' => ['status' => ["Volunteer is already {$volunteer->status}."]],
+            ], 422);
+        }
+
+        return $volunteer;
     }
 }
