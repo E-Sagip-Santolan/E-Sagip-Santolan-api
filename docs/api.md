@@ -954,7 +954,6 @@ Query parameters (all optional):
 | `page` | `1` | Page number (default `1`). |
 | `per_page` | `15` | Page size (default `15`, max `50`). |
 
-Volunteers receive only `scheduled` and `ongoing` operations. Admins receive all operation states. Default sort order: `ongoing` (ending soonest first), then `scheduled` (starting soonest first), then `completed` (most recently finished first), then `cancelled` (most recently cancelled first). Each item uses the Operation object shape above.
 Volunteers receive only non-archived `scheduled` and `ongoing` operations. Admins receive non-archived operations by default, or archived operations when `archived=true`. Each item uses the Operation object shape above.
 
 Success (200):
