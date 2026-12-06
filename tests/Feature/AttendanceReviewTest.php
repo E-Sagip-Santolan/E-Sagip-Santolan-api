@@ -36,7 +36,7 @@ class AttendanceReviewTest extends TestCase
             ->assertJsonPath('data.status', Attendance::STATUS_CONFIRMED)
             ->assertJsonPath('data.confirmed_by', $admin->id)
             ->assertJsonPath('data.confirmed_at', '2026-11-30T00:00:00+08:00')
-            ->assertJsonPath('data.hours', 0)
+            ->assertJsonPath('data.hours', 2)
             ->assertJsonPath('message', 'Attendance confirmed.');
 
         $this->assertDatabaseHas('attendance', [
@@ -183,6 +183,26 @@ class AttendanceReviewTest extends TestCase
             ->assertExactJson(['message' => 'Only pending attendance records can be confirmed.']);
     }
 
+    public function test_confirm_returns_409_when_volunteer_has_not_checked_out_yet(): void
+    {
+        $admin = $this->createAdminWithAttendancePermission();
+        [$openAttendance] = $this->createAttendance(Attendance::STATUS_PENDING, withCheckout: false);
+
+        $this->actingAs($admin)
+            ->postJson("/api/attendance/{$openAttendance->id}/confirm")
+            ->assertStatus(409)
+            ->assertExactJson([
+                'message' => 'Volunteer has not checked out yet. Use Release & Confirm Early (manual attendance) instead.',
+            ]);
+
+        $this->assertSame(Attendance::STATUS_PENDING, $openAttendance->fresh()->status);
+
+        // Rejecting an open check-in remains allowed.
+        $this->postJson("/api/attendance/{$openAttendance->id}/reject")
+            ->assertOk()
+            ->assertJsonPath('data.status', Attendance::STATUS_REJECTED);
+    }
+
     protected function tearDown(): void
     {
         Carbon::setTestNow();
@@ -207,7 +227,7 @@ class AttendanceReviewTest extends TestCase
     /**
      * @return array{Attendance, User, Operation}
      */
-    private function createAttendance(string $status = Attendance::STATUS_PENDING): array
+    private function createAttendance(string $status = Attendance::STATUS_PENDING, bool $withCheckout = true): array
     {
         $operationStart = Carbon::parse('2026-12-10 08:00:00', 'Asia/Manila')->utc();
         $operation = Operation::create([
@@ -235,7 +255,7 @@ class AttendanceReviewTest extends TestCase
         $attendance = Attendance::create([
             'signup_id' => $signup->id,
             'checkin_at' => now(),
-            'checkout_at' => null,
+            'checkout_at' => $withCheckout ? now()->addHours(2) : null,
             'status' => $status,
             'source' => Attendance::SOURCE_APP,
         ]);

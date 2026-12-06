@@ -235,6 +235,62 @@ class OperationCancelAndMyTasksTest extends TestCase
         );
     }
 
+    public function test_my_tasks_includes_my_attendance_summary_for_caller(): void
+    {
+        $volunteer = $this->createVolunteer();
+        $otherVolunteer = $this->createVolunteer();
+
+        $notCheckedIn = $this->createOperation('2026-11-29 11:00:00');
+        $checkedIn = $this->createOperation('2026-11-29 12:00:00');
+        $confirmed = $this->createOperation('2026-11-29 13:00:00');
+
+        $this->createSignup($notCheckedIn, $volunteer);
+        $otherSignup = $this->createSignup($notCheckedIn, $otherVolunteer);
+        Attendance::create([
+            'signup_id' => $otherSignup->id,
+            'checkin_at' => now()->subHour(),
+            'checkout_at' => null,
+            'status' => Attendance::STATUS_PENDING,
+            'source' => Attendance::SOURCE_APP,
+        ]);
+
+        $checkedInSignup = $this->createSignup($checkedIn, $volunteer);
+        $openAttendance = Attendance::create([
+            'signup_id' => $checkedInSignup->id,
+            'checkin_at' => now()->subMinutes(30),
+            'checkout_at' => null,
+            'status' => Attendance::STATUS_PENDING,
+            'source' => Attendance::SOURCE_APP,
+        ]);
+
+        $confirmedSignup = $this->createSignup($confirmed, $volunteer);
+        $confirmedAttendance = Attendance::create([
+            'signup_id' => $confirmedSignup->id,
+            'checkin_at' => now()->subHours(3),
+            'checkout_at' => now()->subHour(),
+            'status' => Attendance::STATUS_CONFIRMED,
+            'source' => Attendance::SOURCE_APP,
+        ]);
+
+        $response = $this->actingAs($volunteer)
+            ->getJson('/api/my-tasks')
+            ->assertOk();
+
+        $tasks = collect($response->json('data'))->keyBy('id');
+
+        $this->assertNull($tasks[$notCheckedIn->id]['my_attendance']);
+
+        $this->assertSame($openAttendance->id, $tasks[$checkedIn->id]['my_attendance']['id']);
+        $this->assertSame(Attendance::STATUS_PENDING, $tasks[$checkedIn->id]['my_attendance']['status']);
+        $this->assertNull($tasks[$checkedIn->id]['my_attendance']['checkout_at']);
+        $this->assertSame(0, $tasks[$checkedIn->id]['my_attendance']['hours']);
+
+        $this->assertSame($confirmedAttendance->id, $tasks[$confirmed->id]['my_attendance']['id']);
+        $this->assertSame(Attendance::STATUS_CONFIRMED, $tasks[$confirmed->id]['my_attendance']['status']);
+        $this->assertNotNull($tasks[$confirmed->id]['my_attendance']['checkout_at']);
+        $this->assertEquals(2, $tasks[$confirmed->id]['my_attendance']['hours']);
+    }
+
     protected function tearDown(): void
     {
         Carbon::setTestNow();

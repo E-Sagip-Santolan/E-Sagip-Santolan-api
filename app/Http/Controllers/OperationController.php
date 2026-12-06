@@ -559,7 +559,12 @@ class OperationController extends Controller
         }
 
         $operations = Operation::query()
-            ->with('skills')
+            ->with([
+                'skills',
+                'activeSignups' => fn ($signups) => $signups
+                    ->where('user_id', $user->id)
+                    ->with('attendance'),
+            ])
             ->withCount(['activeSignups as signed_up_count'])
             ->withExists([
                 'activeSignups as is_signed_up' => fn (Builder $signups) => $signups->where('user_id', $user->id),

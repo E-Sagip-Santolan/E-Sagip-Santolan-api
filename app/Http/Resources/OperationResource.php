@@ -29,6 +29,21 @@ class OperationResource extends JsonResource
             'remaining_slots' => $remainingSlots,
             'is_full' => $remainingSlots === 0,
             'is_signed_up' => (bool) $this->resource->getAttribute('is_signed_up'),
+            'my_attendance' => $this->whenLoaded('activeSignups', function () {
+                $attendance = $this->activeSignups->first()?->attendance;
+
+                if (! $attendance) {
+                    return null;
+                }
+
+                return [
+                    'id' => $attendance->id,
+                    'status' => $attendance->status,
+                    'checkin_at' => $attendance->checkin_at?->setTimezone('Asia/Manila')->toIso8601String(),
+                    'checkout_at' => $attendance->checkout_at?->setTimezone('Asia/Manila')->toIso8601String(),
+                    'hours' => $attendance->hours(),
+                ];
+            }),
             'checkin_code' => $this->when(
                 $request->user()?->hasPermission('operation_management') ?? false,
                 $this->checkin_code,
