@@ -35,6 +35,7 @@ class MeResource extends JsonResource
             'role' => $this->role,
             'status' => $this->status,
             'is_active' => (bool) $this->is_active,
+            'must_change_password' => (bool) $this->must_change_password,
             'rejection_reason' => $this->rejection_reason,
             'permissions' => $this->permissionNames(),
             'profile' => $profile,

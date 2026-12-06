@@ -39,6 +39,7 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
     Route::post('/logout-all', [AuthController::class, 'logoutAll']);
     Route::get('/me', [ProfileController::class, 'show']);
     Route::put('/me', [ProfileController::class, 'update']);
+    Route::post('/me/change-password', [ProfileController::class, 'changePassword']);
     Route::post('/me/resubmit', [ProfileController::class, 'resubmit']);
     Route::post('/me/deactivate', [ProfileController::class, 'deactivate']);
 

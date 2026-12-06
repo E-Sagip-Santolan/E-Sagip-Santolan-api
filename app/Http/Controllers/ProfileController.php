@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Requests\ChangePasswordRequest;
 use App\Http\Requests\DeactivateAccountRequest;
 use App\Http\Requests\ResubmitRegistrationRequest;
 use App\Http\Requests\UpdateProfileRequest;
@@ -11,6 +12,7 @@ use App\Models\Operation;
 use App\Models\Signup;
 use App\Models\User;
 use App\Models\VolunteerProfile;
+use App\Services\ActivityLogger;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -235,5 +237,49 @@ class ProfileController extends Controller
                 'message' => 'Account deactivated. You have 60 days to request recovery from BDRRMC before personal data is permanently anonymized.',
             ], 200);
         });
+    }
+
+    /**
+     * Update the authenticated user's password, clear must_change_password, and revoke other device tokens.
+     */
+    public function changePassword(ChangePasswordRequest $request): JsonResponse
+    {
+        $user = $request->user();
+
+        if (! $user instanceof User) {
+            return response()->json(['message' => 'Unauthenticated.'], 401);
+        }
+
+        $currentTokenId = $user->currentAccessToken()?->id;
+
+        DB::transaction(function () use ($user, $request, $currentTokenId): void {
+            $user->forceFill([
+                'password' => $request->validated('password'),
+                'must_change_password' => false,
+            ])->save();
+
+            // Revoke sessions on other devices while keeping the caller's active session intact.
+            $tokensQuery = $user->tokens();
+
+            if ($currentTokenId !== null) {
+                $tokensQuery->whereKeyNot($currentTokenId);
+            }
+
+            $tokensQuery->delete();
+
+            ActivityLogger::log(
+                $user,
+                'password_changed',
+                'auth',
+                "User #{$user->id} updated their password.",
+            );
+        });
+
+        return response()->json([
+            'data' => [
+                'must_change_password' => false,
+            ],
+            'message' => 'Password updated successfully.',
+        ], 200);
     }
 }

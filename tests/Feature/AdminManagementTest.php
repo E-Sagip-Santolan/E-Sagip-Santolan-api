@@ -110,6 +110,7 @@ class AdminManagementTest extends TestCase
                 AdminPermission::REPORTS_EXPORTS,
             ],
             'is_active' => false,
+            'current_password' => 'password',
         ])
             ->assertStatus(200)
             ->assertJsonPath('message', 'Admin updated.')

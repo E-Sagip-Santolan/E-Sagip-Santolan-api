@@ -5,7 +5,9 @@ namespace App\Http\Requests;
 use App\Models\AdminPermission;
 use App\Models\User;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\Validator;
 
 class UpdateAdminRequest extends FormRequest
 {
@@ -30,7 +32,30 @@ class UpdateAdminRequest extends FormRequest
             'permissions' => ['sometimes', 'array'],
             'permissions.*' => ['string', Rule::in(AdminPermission::ALL)],
             'is_active' => ['sometimes', 'boolean'],
+            'current_password' => ['sometimes', 'nullable', 'string'],
         ];
+    }
+
+    /**
+     * Verify current_password whenever supplied.
+     */
+    public function withValidator(Validator $validator): void
+    {
+        $validator->after(function (Validator $validator): void {
+            if ($validator->errors()->has('current_password')) {
+                return;
+            }
+
+            $provided = $this->input('current_password');
+
+            if (is_string($provided) && $provided !== ''
+                && (! $this->user() || ! Hash::check($provided, $this->user()->password))) {
+                $validator->errors()->add(
+                    'current_password',
+                    'Your current password is incorrect.',
+                );
+            }
+        });
     }
 
     /**
