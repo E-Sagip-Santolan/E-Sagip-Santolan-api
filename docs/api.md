@@ -659,6 +659,8 @@ Errors: `401`, `429`.
 
 Who: any logged-in user (`volunteer`, `admin`, or `superadmin`). Verifies `current_password`, enforces password strength (`min:8`, letters + numbers, `different:current_password`, confirmed), sets `must_change_password` to `false`, revokes tokens on all **other** devices while preserving the caller's current token, and writes a `password_changed` entry in `activity_logs` (`module: "auth"`) with IP.
 
+> While `must_change_password` is `true`, the server blocks all other protected endpoints with `403` (`"You must change your temporary password before continuing."`), allowing only `GET /api/me`, `POST /api/me/change-password`, `POST /api/logout`, and `POST /api/logout-all`.
+
 Request:
 
 ```json
