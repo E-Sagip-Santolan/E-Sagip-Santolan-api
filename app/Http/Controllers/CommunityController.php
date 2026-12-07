@@ -38,43 +38,69 @@ class CommunityController extends Controller
 
     public function evacuationCenters(): JsonResponse
     {
-        $centers = Cache::remember(
+        $centers = $this->rememberArray(
             EvacuationCenter::CACHE_KEY,
             self::CACHE_TTL_SECONDS,
-            fn () => EvacuationCenter::query()->orderBy('name')->orderBy('id')->get(),
+            fn (): array => EvacuationCenterResource::collection(
+                EvacuationCenter::query()->orderBy('name')->orderBy('id')->get(),
+            )->resolve(),
         );
 
         return response()->json([
-            'data' => EvacuationCenterResource::collection($centers),
+            'data' => $centers,
             'message' => 'OK',
         ]);
     }
 
     public function emergencyContacts(): JsonResponse
     {
-        $contacts = Cache::remember(
+        $contacts = $this->rememberArray(
             EmergencyContact::CACHE_KEY,
             self::CACHE_TTL_SECONDS,
-            fn () => EmergencyContact::query()->orderBy('id')->get(),
+            fn (): array => EmergencyContactResource::collection(
+                EmergencyContact::query()->orderBy('id')->get(),
+            )->resolve(),
         );
 
         return response()->json([
-            'data' => EmergencyContactResource::collection($contacts),
+            'data' => $contacts,
             'message' => 'OK',
         ]);
     }
 
     public function preparednessTips(): JsonResponse
     {
-        $tips = Cache::remember(
+        $tips = $this->rememberArray(
             PreparednessTip::CACHE_KEY,
             self::CACHE_TTL_SECONDS,
-            fn () => PreparednessTip::query()->orderByDesc('updated_at')->orderByDesc('id')->get(),
+            fn (): array => PreparednessTipResource::collection(
+                PreparednessTip::query()->orderByDesc('updated_at')->orderByDesc('id')->get(),
+            )->resolve(),
         );
 
         return response()->json([
-            'data' => PreparednessTipResource::collection($tips),
+            'data' => $tips,
             'message' => 'OK',
         ]);
+    }
+
+    /**
+     * Read a cached plain-array payload, rebuilding automatically if a stale object entry exists.
+     *
+     * @param  callable(): array<int, mixed>  $resolver
+     * @return array<int, mixed>
+     */
+    private function rememberArray(string $key, int $ttlSeconds, callable $resolver): array
+    {
+        $cached = Cache::get($key);
+
+        if (is_array($cached)) {
+            return $cached;
+        }
+
+        $data = $resolver();
+        Cache::put($key, $data, $ttlSeconds);
+
+        return $data;
     }
 }

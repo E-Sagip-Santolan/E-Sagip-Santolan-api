@@ -80,6 +80,8 @@ class AppServiceProvider extends ServiceProvider
             $email = strtolower(trim((string) $request->input('email', '')));
 
             return Limit::perMinute(5)->by($email.'|'.$request->ip());
+        });
+
         Mail::extend('brevo', function () {
             return new BrevoTransport((string) config('services.brevo.api_key', ''));
         });

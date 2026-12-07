@@ -14,14 +14,15 @@ class SkillController extends Controller
      */
     public function index(): JsonResponse
     {
-        $skills = Cache::remember(
-            Skill::CACHE_KEY,
-            3600,
-            fn () => Skill::orderBy('id')->get(),
-        );
+        $skills = Cache::get(Skill::CACHE_KEY);
+
+        if (! is_array($skills)) {
+            $skills = SkillResource::collection(Skill::orderBy('id')->get())->resolve();
+            Cache::put(Skill::CACHE_KEY, $skills, 3600);
+        }
 
         return response()->json([
-            'data' => SkillResource::collection($skills),
+            'data' => $skills,
             'message' => 'OK',
         ], 200)->header('Cache-Control', 'public, max-age=3600');
     }
