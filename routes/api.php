@@ -13,6 +13,7 @@ use App\Http\Controllers\GoogleAuthController;
 use App\Http\Controllers\GuideController;
 use App\Http\Controllers\HealthController;
 use App\Http\Controllers\OperationController;
+use App\Http\Controllers\PasswordResetController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\ReportController;
 use App\Http\Controllers\SkillController;
@@ -35,6 +36,12 @@ Route::post('/login', [AuthController::class, 'login'])
 
 Route::post('/auth/google', [GoogleAuthController::class, 'signIn'])
     ->middleware('throttle:login');
+
+Route::post('/forgot-password', [PasswordResetController::class, 'forgot'])
+    ->middleware('throttle:forgot-password');
+
+Route::post('/reset-password', [PasswordResetController::class, 'reset'])
+    ->middleware('throttle:reset-password');
 
 Route::post('/admin/login', [AuthController::class, 'adminLogin'])
     ->middleware('throttle:login');
