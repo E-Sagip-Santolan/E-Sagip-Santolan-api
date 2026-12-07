@@ -55,5 +55,15 @@ class AppServiceProvider extends ServiceProvider
             return Limit::perMinute($perMinute)
                 ->by((string) ($request->user()?->id ?: $request->ip()));
         });
+
+        // Limit sending 6-digit email verification codes to 3 per minute per user/IP.
+        RateLimiter::for('email-verification-send', function (Request $request) {
+            return Limit::perMinute(3)->by((string) ($request->user()?->id ?: $request->ip()));
+        });
+
+        // Limit checking 6-digit email verification codes to 5 per minute per user/IP.
+        RateLimiter::for('email-verification-verify', function (Request $request) {
+            return Limit::perMinute(5)->by((string) ($request->user()?->id ?: $request->ip()));
+        });
     }
 }

@@ -32,6 +32,8 @@ class Phase6SecurityAuditTest extends TestCase
             'POST api/login' => ['throttle:login'],
             'POST api/auth/google' => ['throttle:login'],
             'POST api/admin/login' => ['throttle:login'],
+            'POST api/me/email-verification/send' => ['throttle:api', 'throttle:email-verification-send'],
+            'POST api/me/email-verification/verify' => ['throttle:api', 'throttle:email-verification-verify'],
             'POST api/guide/ask' => ['throttle:api', 'throttle:guide'],
         ];
 
