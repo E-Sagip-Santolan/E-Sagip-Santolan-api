@@ -68,6 +68,18 @@ class AppServiceProvider extends ServiceProvider
             return Limit::perMinute(5)->by((string) ($request->user()?->id ?: $request->ip()));
         });
 
+        // Limit forgot-password OTP requests to 3 per minute per email + IP.
+        RateLimiter::for('forgot-password', function (Request $request) {
+            $email = strtolower(trim((string) $request->input('email', '')));
+
+            return Limit::perMinute(3)->by($email.'|'.$request->ip());
+        });
+
+        // Limit password reset OTP attempts to 5 per minute per email + IP.
+        RateLimiter::for('reset-password', function (Request $request) {
+            $email = strtolower(trim((string) $request->input('email', '')));
+
+            return Limit::perMinute(5)->by($email.'|'.$request->ip());
         Mail::extend('brevo', function () {
             return new BrevoTransport((string) config('services.brevo.api_key', ''));
         });
