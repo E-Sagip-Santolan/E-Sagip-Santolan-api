@@ -16,6 +16,7 @@ class Phase6SecurityAuditTest extends TestCase
     {
         $expectedPublicRoutes = [
             'GET api/health',
+            'POST api/internal/purge-expired-data',
             'GET api/skills',
             'POST api/register',
             'POST api/register/check-email',
@@ -28,6 +29,7 @@ class Phase6SecurityAuditTest extends TestCase
 
         $expectedThrottle = [
             'GET api/health' => [],
+            'POST api/internal/purge-expired-data' => ['throttle:internal-cron'],
             'GET api/skills' => ['throttle:api'],
             'POST api/register' => ['throttle:register'],
             'POST api/register/check-email' => ['throttle:check-email'],
@@ -87,6 +89,7 @@ class Phase6SecurityAuditTest extends TestCase
     {
         $publicRoutes = [
             'GET api/health',
+            'POST api/internal/purge-expired-data',
             'GET api/skills',
             'POST api/register',
             'POST api/register/check-email',

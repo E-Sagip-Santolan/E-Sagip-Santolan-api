@@ -12,6 +12,7 @@ use App\Http\Controllers\EmailVerificationController;
 use App\Http\Controllers\GoogleAuthController;
 use App\Http\Controllers\GuideController;
 use App\Http\Controllers\HealthController;
+use App\Http\Controllers\InternalCronController;
 use App\Http\Controllers\OperationController;
 use App\Http\Controllers\PasswordResetController;
 use App\Http\Controllers\ProfileController;
@@ -21,6 +22,9 @@ use App\Http\Controllers\VolunteerController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/health', HealthController::class);
+
+Route::post('/internal/purge-expired-data', [InternalCronController::class, 'purgeExpiredData'])
+    ->middleware('throttle:internal-cron');
 
 Route::get('/skills', [SkillController::class, 'index'])
     ->middleware('throttle:api');
