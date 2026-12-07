@@ -15,7 +15,19 @@ class EmergencyContact extends Model
         'name',
         'phone_number',
         'category',
+        'hours',
+        'is_primary',
     ];
+
+    /**
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'is_primary' => 'boolean',
+        ];
+    }
 
     /**
      * Invalidate the cached emergency contacts list whenever records change.

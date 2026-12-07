@@ -2,7 +2,9 @@
 
 namespace App\Http\Requests;
 
+use App\Models\PreparednessTip;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 
 class StorePreparednessTipRequest extends FormRequest
 {
@@ -20,6 +22,11 @@ class StorePreparednessTipRequest extends FormRequest
             'title' => ['required', 'string', 'max:255'],
             'body' => ['required', 'string'],
             'keywords' => ['nullable', 'string', 'max:500'],
+            'badge' => ['nullable', 'string', 'max:100'],
+            'phase' => ['nullable', 'string', Rule::in(PreparednessTip::PHASES)],
+            'hazard' => ['nullable', 'string', 'max:100'],
+            'checklist' => ['nullable', 'array', 'max:20'],
+            'checklist.*' => ['required', 'string', 'max:255'],
             'source' => ['nullable', 'string', 'max:255'],
         ];
     }

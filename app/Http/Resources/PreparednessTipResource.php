@@ -17,6 +17,10 @@ class PreparednessTipResource extends JsonResource
             'title' => $this->title,
             'body' => $this->body,
             'keywords' => $this->keywords,
+            'badge' => $this->badge,
+            'phase' => $this->phase,
+            'hazard' => $this->hazard,
+            'checklist' => $this->checklist ?? [],
             'source' => $this->source,
             'updated_at' => $this->updated_at?->setTimezone('Asia/Manila')->toIso8601String(),
         ];

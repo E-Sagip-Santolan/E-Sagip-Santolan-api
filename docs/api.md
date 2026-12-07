@@ -2334,9 +2334,9 @@ The request fields are:
 
 | Resource | Fields |
 |---|---|
-| Evacuation center | `name`, `address`, optional `notes` |
-| Emergency contact | `name`, `phone_number`, optional `category` |
-| Preparedness tip | `title`, `body`, optional `keywords` (comma-separated, max 500 chars), optional `source` |
+| Evacuation center | `name`, `address`, optional `status` (`open`, `standby`, `full`, `closed`, default `open`), optional `capacity_summary`, optional `phone_number`, optional `notes` |
+| Emergency contact | `name`, `phone_number`, optional `category`, optional `hours`, optional `is_primary` (boolean, default `false`) |
+| Preparedness tip | `title`, `body`, optional `keywords` (comma-separated, max 500 chars), optional `badge`, optional `phase` (`before`, `during`, `after`), optional `hazard`, optional `checklist` (array of strings), optional `source` |
 | App help entry | `title`, `body`, optional `keywords` (comma-separated, max 500 chars) |
 
 Create requires the non-optional fields listed above; update accepts supplied
