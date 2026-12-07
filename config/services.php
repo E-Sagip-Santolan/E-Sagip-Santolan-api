@@ -48,4 +48,8 @@ return [
         'api_key' => env('BREVO_API_KEY'),
     ],
 
+    'cron' => [
+        'secret' => env('CRON_SECRET'),
+    ],
+
 ];

@@ -134,6 +134,7 @@ Every endpoint below can return `429`. Every protected endpoint can return `401`
 | Method | Path | Who can call it | Purpose |
 |---|---|---|---|
 | GET | `/api/health` | Public | API health check |
+| POST | `/api/internal/purge-expired-data` | Cron (`X-Cron-Secret`) | Run daily RA 10173 retention purge (`esagip:purge-expired-data`) |
 | GET | `/api/skills` | Public | List available skills (used on registration and profile) |
 | POST | `/api/register` | Public | Volunteer sign-up (starts as `pending`) |
 | POST | `/api/register/check-email` | Public | Check if an email is available before finishing registration (rate-limited) |
@@ -235,6 +236,26 @@ Success (200):
   "time": "2026-12-01T08:30:00+08:00"
 }
 ```
+
+---
+
+### POST /api/internal/purge-expired-data
+
+Who: external daily cron job authenticated via `X-Cron-Secret` header matching `CRON_SECRET` (`5/min` per IP). Fails closed (`401`) if `CRON_SECRET` is unset or mismatched. Executes `php artisan esagip:purge-expired-data`.
+
+Success (200):
+
+```json
+{
+  "data": {
+    "command": "esagip:purge-expired-data",
+    "exit_code": 0
+  },
+  "message": "Retention purge completed."
+}
+```
+
+Errors: `401`, `429`.
 
 ---
 

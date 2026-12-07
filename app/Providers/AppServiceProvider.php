@@ -82,6 +82,11 @@ class AppServiceProvider extends ServiceProvider
             return Limit::perMinute(5)->by($email.'|'.$request->ip());
         });
 
+        // Limit internal cron trigger calls to 5 per minute per IP.
+        RateLimiter::for('internal-cron', function (Request $request) {
+            return Limit::perMinute(5)->by((string) $request->ip());
+        });
+
         Mail::extend('brevo', function () {
             return new BrevoTransport((string) config('services.brevo.api_key', ''));
         });

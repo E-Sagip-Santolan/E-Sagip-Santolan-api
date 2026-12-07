@@ -80,8 +80,12 @@ class GuideAskTest extends TestCase
         $this->assertNotEmpty($response->json('data.contacts'));
 
         Http::assertSent(function (HttpRequest $request): bool {
+            $instruction = (string) ($request['system_instruction']['parts'][0]['text'] ?? '');
+
             return $request->hasHeader('x-goog-api-key', 'test-gemini-key')
                 && str_contains($request->url(), 'gemini-3.1-flash-lite:generateContent')
+                && str_contains($instruction, 'medical treatment procedures')
+                && str_contains($instruction, 'rescue instructions')
                 && ($request['generationConfig']['maxOutputTokens'] ?? null) === 400
                 && ($request['generationConfig']['temperature'] ?? null) === 0.2;
         });
