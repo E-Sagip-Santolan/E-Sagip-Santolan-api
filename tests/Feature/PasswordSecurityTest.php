@@ -216,4 +216,44 @@ class PasswordSecurityTest extends TestCase
         ])->assertOk()
             ->assertJsonPath('data.permissions', [AdminPermission::OPERATION_MANAGEMENT]);
     }
+
+    public function test_must_change_password_blocks_protected_routes_until_rotated(): void
+    {
+        $admin = User::factory()->create([
+            'email' => 'temp.admin@example.com',
+            'role' => User::ROLE_ADMIN,
+            'status' => User::STATUS_APPROVED,
+            'is_active' => true,
+            'must_change_password' => true,
+            'password' => 'TempPass123',
+        ]);
+
+        Sanctum::actingAs($admin);
+
+        // Protected endpoints are blocked with 403 while must_change_password is true.
+        $this->getJson('/api/admin/dashboard')
+            ->assertForbidden()
+            ->assertJsonPath('message', 'You must change your temporary password before continuing.');
+
+        $this->getJson('/api/operations')
+            ->assertForbidden()
+            ->assertJsonPath('message', 'You must change your temporary password before continuing.');
+
+        $this->putJson('/api/me', ['name' => 'Blocked Update'])
+            ->assertForbidden()
+            ->assertJsonPath('message', 'You must change your temporary password before continuing.');
+
+        // Allowed escape-hatch endpoints still succeed.
+        $this->getJson('/api/me')->assertOk();
+
+        $this->postJson('/api/me/change-password', [
+            'current_password' => 'TempPass123',
+            'password' => 'RotatedPass456',
+            'password_confirmation' => 'RotatedPass456',
+        ])->assertOk()
+            ->assertJsonPath('data.must_change_password', false);
+
+        // Once rotated, protected endpoints work normally.
+        $this->getJson('/api/admin/dashboard')->assertOk();
+    }
 }
