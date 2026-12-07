@@ -163,4 +163,37 @@ class LoginLockoutTest extends TestCase
             ])
             ->assertStatus(429);
     }
+
+    public function test_lockout_reads_thresholds_from_auth_config_rather_than_env(): void
+    {
+        config([
+            'auth.login_lockout.max_attempts' => 2,
+            'auth.login_lockout.minutes' => 5,
+        ]);
+
+        User::factory()->create([
+            'email' => 'config.lock@example.com',
+            'password' => 'Password123',
+            'role' => User::ROLE_VOLUNTEER,
+            'status' => User::STATUS_APPROVED,
+            'is_active' => true,
+        ]);
+
+        for ($i = 1; $i <= 2; $i++) {
+            $this->withServerVariables(['REMOTE_ADDR' => "203.0.113.{$i}"])
+                ->postJson('/api/login', [
+                    'email' => 'config.lock@example.com',
+                    'password' => 'WrongPass1',
+                ])
+                ->assertUnauthorized();
+        }
+
+        $this->withServerVariables(['REMOTE_ADDR' => '203.0.113.99'])
+            ->postJson('/api/login', [
+                'email' => 'config.lock@example.com',
+                'password' => 'Password123',
+            ])
+            ->assertStatus(429)
+            ->assertJsonPath('message', 'Too many failed sign-in attempts. Please try again in 5 minute(s).');
+    }
 }

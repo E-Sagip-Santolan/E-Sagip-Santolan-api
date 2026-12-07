@@ -12,8 +12,8 @@ class LoginLockout
 
     public function __construct()
     {
-        $this->maxAttempts = max(1, (int) env('LOGIN_LOCKOUT_MAX_ATTEMPTS', 5));
-        $this->lockoutSeconds = max(60, ((int) env('LOGIN_LOCKOUT_MINUTES', 15)) * 60);
+        $this->maxAttempts = max(1, (int) config('auth.login_lockout.max_attempts', 5));
+        $this->lockoutSeconds = max(60, ((int) config('auth.login_lockout.minutes', 15)) * 60);
     }
 
     /**
