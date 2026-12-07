@@ -2,7 +2,9 @@
 
 namespace App\Http\Requests;
 
+use App\Models\EvacuationCenter;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 
 class StoreEvacuationCenterRequest extends FormRequest
 {
@@ -19,6 +21,9 @@ class StoreEvacuationCenterRequest extends FormRequest
         return [
             'name' => ['required', 'string', 'max:255'],
             'address' => ['required', 'string', 'max:255'],
+            'status' => ['sometimes', 'string', Rule::in(EvacuationCenter::STATUSES)],
+            'capacity_summary' => ['nullable', 'string', 'max:255'],
+            'phone_number' => ['nullable', 'string', 'max:255'],
             'notes' => ['nullable', 'string'],
         ];
     }

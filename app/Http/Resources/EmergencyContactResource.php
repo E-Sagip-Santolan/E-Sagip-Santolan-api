@@ -17,6 +17,8 @@ class EmergencyContactResource extends JsonResource
             'name' => $this->name,
             'phone_number' => $this->phone_number,
             'category' => $this->category,
+            'hours' => $this->hours,
+            'is_primary' => (bool) $this->is_primary,
             'updated_at' => $this->updated_at?->setTimezone('Asia/Manila')->toIso8601String(),
         ];
     }

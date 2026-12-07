@@ -20,6 +20,8 @@ class UpdateEmergencyContactRequest extends FormRequest
             'name' => ['sometimes', 'string', 'max:255'],
             'phone_number' => ['sometimes', 'string', 'max:255'],
             'category' => ['nullable', 'string', 'max:255'],
+            'hours' => ['nullable', 'string', 'max:255'],
+            'is_primary' => ['sometimes', 'boolean'],
         ];
     }
 }

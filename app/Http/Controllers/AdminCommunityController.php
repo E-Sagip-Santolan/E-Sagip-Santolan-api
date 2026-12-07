@@ -418,7 +418,20 @@ class AdminCommunityController extends Controller
     private function trimStrings(array $data): array
     {
         return array_map(
-            fn ($value) => is_string($value) ? trim($value) : $value,
+            function ($value) {
+                if (is_string($value)) {
+                    return trim($value);
+                }
+
+                if (is_array($value)) {
+                    return array_values(array_map(
+                        fn ($item) => is_string($item) ? trim($item) : $item,
+                        $value,
+                    ));
+                }
+
+                return $value;
+            },
             $data,
         );
     }

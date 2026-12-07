@@ -65,16 +65,22 @@ class CommunitySeeder extends Seeder
             [
                 'name' => 'Santolan Covered Court',
                 'address' => 'Evangelista St., Barangay Santolan, Pasig City',
+                'status' => 'open',
+                'capacity_summary' => 'Approx. 500 evacuees',
                 'notes' => 'Primary evacuation site and relief distribution hub.',
             ],
             [
                 'name' => 'Santolan Elementary School',
                 'address' => 'P. Burgos St., Barangay Santolan, Pasig City',
+                'status' => 'open',
+                'capacity_summary' => 'Approx. 950 evacuees',
                 'notes' => 'Classrooms open for families during heavy flooding.',
             ],
             [
                 'name' => 'Barangay Health Center',
                 'address' => 'Santolan Barangay Hall Compound, Pasig City',
+                'status' => 'standby',
+                'capacity_summary' => 'Priority shelter (seniors/infants)',
                 'notes' => 'First-aid station and priority shelter for seniors and infants.',
             ],
         ];
@@ -84,6 +90,8 @@ class CommunitySeeder extends Seeder
                 ['name' => $center['name']],
                 [
                     'address' => $center['address'],
+                    'status' => $center['status'],
+                    'capacity_summary' => $center['capacity_summary'],
                     'notes' => $center['notes'],
                     'updated_at' => $now,
                 ]
@@ -95,6 +103,8 @@ class CommunitySeeder extends Seeder
             [
                 'phone_number' => '911',
                 'category' => 'Emergency',
+                'hours' => '24/7',
+                'is_primary' => true,
                 'updated_at' => $now,
             ]
         );

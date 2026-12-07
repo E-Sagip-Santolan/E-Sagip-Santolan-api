@@ -170,6 +170,9 @@ Table evacuation_centers {
   id bigint [pk, increment]
   name varchar [not null]
   address varchar [not null]
+  status varchar [not null, default: 'open']
+  capacity_summary varchar
+  phone_number varchar
   notes text
   updated_at timestamp
 }
@@ -179,6 +182,8 @@ Table emergency_contacts {
   name varchar [not null]
   phone_number varchar [not null]
   category varchar
+  hours varchar
+  is_primary boolean [not null, default: false]
   updated_at timestamp
 }
 
@@ -187,6 +192,10 @@ Table preparedness_tips {
   title varchar [not null]
   body text [not null]
   keywords varchar
+  badge varchar
+  phase varchar
+  hazard varchar
+  checklist json
   source varchar
   updated_at timestamp
 }
