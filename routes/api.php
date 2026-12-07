@@ -128,6 +128,11 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
         Route::post('/admin/preparedness-tips', [AdminCommunityController::class, 'storePreparednessTip']);
         Route::put('/admin/preparedness-tips/{id}', [AdminCommunityController::class, 'updatePreparednessTip'])->whereNumber('id');
         Route::delete('/admin/preparedness-tips/{id}', [AdminCommunityController::class, 'destroyPreparednessTip'])->whereNumber('id');
+
+        Route::get('/admin/app-help-entries', [AdminCommunityController::class, 'indexAppHelpEntries']);
+        Route::post('/admin/app-help-entries', [AdminCommunityController::class, 'storeAppHelpEntry']);
+        Route::put('/admin/app-help-entries/{id}', [AdminCommunityController::class, 'updateAppHelpEntry'])->whereNumber('id');
+        Route::delete('/admin/app-help-entries/{id}', [AdminCommunityController::class, 'destroyAppHelpEntry'])->whereNumber('id');
     });
 
     Route::middleware('approved_volunteer')->group(function () {

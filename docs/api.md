@@ -208,6 +208,10 @@ Every endpoint below can return `429`. Every protected endpoint can return `401`
 | POST | `/api/admin/preparedness-tips` | Active admin with `community_publishing`, or `superadmin` | Create a preparedness tip |
 | PUT | `/api/admin/preparedness-tips/{id}` | Active admin with `community_publishing`, or `superadmin` | Update a preparedness tip |
 | DELETE | `/api/admin/preparedness-tips/{id}` | Active admin with `community_publishing`, or `superadmin` | Delete a preparedness tip |
+| GET | `/api/admin/app-help-entries` | Active admin with `community_publishing`, or `superadmin` | List E-Sagip Guide app-help entries |
+| POST | `/api/admin/app-help-entries` | Active admin with `community_publishing`, or `superadmin` | Create an app-help entry |
+| PUT | `/api/admin/app-help-entries/{id}` | Active admin with `community_publishing`, or `superadmin` | Update an app-help entry |
+| DELETE | `/api/admin/app-help-entries/{id}` | Active admin with `community_publishing`, or `superadmin` | Delete an app-help entry |
 | GET | `/api/community` | Approved active volunteer | List published community items |
 | GET | `/api/evacuation-centers` | Approved active volunteer | List evacuation centers |
 | GET | `/api/emergency-contacts` | Approved active volunteer | List emergency contacts |
@@ -2314,12 +2318,13 @@ update), `422`, `429`.
 and accepts an optional `type` filter. Its response is `{ "data": [], "message":
 "OK" }`; each item uses the Community item object shape above.
 
-#### Evacuation centers, emergency contacts, and preparedness tips
+#### Evacuation centers, emergency contacts, preparedness tips, and app-help entries
 
 Admin CRUD endpoints are available at
 `/api/admin/evacuation-centers`,
-`/api/admin/emergency-contacts`, and
-`/api/admin/preparedness-tips`. Each supports `GET` collection, `POST`
+`/api/admin/emergency-contacts`,
+`/api/admin/preparedness-tips`, and
+`/api/admin/app-help-entries`. Each supports `GET` collection, `POST`
 collection, `PUT /{id}`, and `DELETE /{id}`. Collection GET returns
 `{ "data": [], "message": "OK" }`; create returns `201`, and update/delete
 return `200`. Create and update return the saved record in `data`; delete
@@ -2332,6 +2337,7 @@ The request fields are:
 | Evacuation center | `name`, `address`, optional `notes` |
 | Emergency contact | `name`, `phone_number`, optional `category` |
 | Preparedness tip | `title`, `body`, optional `keywords` (comma-separated, max 500 chars), optional `source` |
+| App help entry | `title`, `body`, optional `keywords` (comma-separated, max 500 chars) |
 
 Create requires the non-optional fields listed above; update accepts supplied
 fields only. Creates log `community_created`, updates log `content_updated`, and

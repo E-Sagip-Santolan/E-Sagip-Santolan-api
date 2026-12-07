@@ -186,7 +186,17 @@ Table preparedness_tips {
   id bigint [pk, increment]
   title varchar [not null]
   body text [not null]
+  keywords varchar
   source varchar
+  updated_at timestamp
+}
+
+Table app_help_entries {
+  id bigint [pk, increment]
+  title varchar [not null]
+  body text [not null]
+  keywords varchar
+  created_at timestamp
   updated_at timestamp
 }
 
