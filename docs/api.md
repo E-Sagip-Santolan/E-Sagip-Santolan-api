@@ -61,6 +61,9 @@ Error:
 ### Rate limiting
 
 - `POST /api/login` and `POST /api/admin/login`: **5 attempts per minute** per email + IP address, plus a **cross-IP account lockout** after **5 consecutive failed password checks** (locks that email across all IPs for **15 minutes** via `LOGIN_LOCKOUT_MAX_ATTEMPTS` / `LOGIN_LOCKOUT_MINUTES` and returns `429` with a `Retry-After` header).
+- `POST /api/auth/google`: **5 attempts per minute** per IP + token check (`throttle:login`).
+- `POST /api/forgot-password` and `POST /api/me/email-verification/send`: **3 requests per minute** (`throttle:otp-send`) to prevent email spam.
+- `POST /api/reset-password` and `POST /api/me/email-verification/verify`: **5 attempts per minute** (`throttle:otp-verify`), plus **5 attempts max per 6-digit code** (`attempts` column in `email_verification_codes` / `password_reset_codes`).
 - `POST /api/register`: **5 attempts per minute** per IP address.
 - Authenticated API endpoints: **60 requests per minute** per user (or IP).
 - `POST /api/guide/ask`: **5 questions per minute** and **30 questions per day** per volunteer (plus a global daily Gemini quota of 300/day; exceeding the global cap falls back to keyword/fixed responses instead of calling Gemini).
@@ -68,7 +71,7 @@ Error:
 
 ### Activity logging
 
-Every sign-in (`POST /api/login`, `POST /api/admin/login`), `POST /api/logout-all` (`logout_all`), `POST /api/me/change-password` (`password_changed`), account lockout (`login_locked`), and every admin action (`approve`, `reject`, `archive`, `reactivate`, `restore`, `create admin`, `update admin`, create/update/cancel/complete/archive/unarchive operation, remove signup, or Phase 4 attendance action) writes a row to `activity_logs` with `user_id`, `action`, `module`, `details`, `ip_address`, and `created_at`. Volunteer actions add `volunteer_archived`, `volunteer_reactivated`, `account_deletion_requested`, and `volunteer_restored` in module `volunteers`. Phase 3 actions use `operation_created`, `operation_updated`, `operation_cancelled`, `operation_completed`, and `signup_removed` (v1.2 adds `operation_archived` and `operation_unarchived`). Phase 4 actions use `attendance_confirmed`, `attendance_rejected`, `attendance_manual`, and `checkin_code_regenerated` in module `Attendance`. Phase 5 report exports use `report_exported` in module `Reports`; Community actions use `community_created`, `community_published`, `community_archived`, `content_updated`, and `content_deleted` in module `Community`. Passwords and tokens are never logged.
+Every sign-in (`POST /api/login`, `POST /api/admin/login`, `POST /api/auth/google`), `POST /api/logout-all` (`logout_all`), `POST /api/me/change-password` (`password_changed`), `POST /api/reset-password` (`password_reset`), `POST /api/me/email-verification/verify` (`email_verified`), `POST /api/me/google/link` (`google_linked`), account lockout (`login_locked`), and every admin action (`approve`, `reject`, `archive`, `reactivate`, `restore`, `create admin`, `update admin`, create/update/cancel/complete/archive/unarchive operation, remove signup, or Phase 4 attendance action) writes a row to `activity_logs` with `user_id`, `action`, `module`, `details`, `ip_address`, and `created_at`. Volunteer actions add `volunteer_archived`, `volunteer_reactivated`, `account_deletion_requested`, and `volunteer_restored` in module `volunteers`. Phase 3 actions use `operation_created`, `operation_updated`, `operation_cancelled`, `operation_completed`, and `signup_removed` (v1.2 adds `operation_archived` and `operation_unarchived`). Phase 4 actions use `attendance_confirmed`, `attendance_rejected`, `attendance_manual`, and `checkin_code_regenerated` in module `Attendance`. Phase 5 report exports use `report_exported` in module `Reports`; Community actions use `community_created`, `community_published`, `community_archived`, `content_updated`, and `content_deleted` in module `Community`. Passwords and tokens are never logged.
 
 ### Roles, statuses, and permissions
 
@@ -135,12 +138,18 @@ Every endpoint below can return `429`. Every protected endpoint can return `401`
 | POST | `/api/register` | Public | Volunteer sign-up (starts as `pending`) |
 | POST | `/api/register/check-email` | Public | Check if an email is available before finishing registration (rate-limited) |
 | POST | `/api/login` | Public | Volunteer login (mobile) — logs sign-in with IP |
+| POST | `/api/auth/google` | Public | Verify Google ID token to sign in an existing volunteer or return `needs_registration: true` |
+| POST | `/api/forgot-password` | Public | Request a 6-digit password reset OTP via email (15-min TTL, anti-enumeration) |
+| POST | `/api/reset-password` | Public | Verify 6-digit OTP and set a new password (revokes all tokens) |
 | POST | `/api/admin/login` | Public | Admin and superadmin login (web) — logs sign-in with IP |
 | POST | `/api/logout` | Any logged-in user | Revoke the current Sanctum token |
 | POST | `/api/logout-all` | Any logged-in user | Revoke all active Sanctum tokens across all devices — logs `logout_all` with IP |
 | GET | `/api/me` | Any logged-in user | Get own profile |
 | PUT | `/api/me` | Any logged-in user | Update own profile |
 | POST | `/api/me/change-password` | Any logged-in user | Change password, clear `must_change_password`, revoke other device tokens — logs `password_changed` with IP |
+| POST | `/api/me/email-verification/send` | Any logged-in user | Send a 6-digit email verification OTP (15-min TTL) |
+| POST | `/api/me/email-verification/verify` | Any logged-in user | Verify email with 6-digit OTP and set `email_verified_at` — logs `email_verified` with IP |
+| POST | `/api/me/google/link` | Active volunteer | Link a Google account (`google_id`) to the signed-in volunteer — logs `google_linked` with IP |
 | POST | `/api/me/resubmit` | Rejected active volunteer | Update registration details/ID and resubmit for approval (`status: pending`) |
 | POST | `/api/me/deactivate` | Active volunteer | Self-deactivate / soft-delete own account (60-day recovery window) — logs action with IP |
 | GET | `/api/volunteers` | Admin with `volunteer_approvals`, or `superadmin` | List and filter volunteers (includes contact details & `has_valid_id`) |
@@ -309,7 +318,8 @@ Request (`multipart/form-data` fields):
 | `skills[]` | array of integers | `skills[0]=1`, `skills[1]=4` | Optional, valid skill IDs |
 | `consent` | text/bool | `true` | Required, must be `true` |
 | `policy_version` | text | `1.0` | Optional (defaults to `"1.0"`) |
-| `valid_id` | file | *(JPG or PNG, max 5 MB)* | Required — stored privately in PostgreSQL for admin review only |
+| `valid_id` | file | *(JPG or PNG, max 5 MB)* | Required — stored privately in PostgreSQL (AES-256 encrypted) for admin review only |
+| `google_id_token` | text | `<google-id-token>` | Optional — if provided after `POST /api/auth/google` returns `needs_registration: true`, verifies token email match, sets `google_id`, `auth_provider = "google"`, and marks `email_verified_at` immediately |
 
 Success (201):
 
@@ -324,6 +334,10 @@ Success (201):
       "role": "volunteer",
       "status": "pending",
       "is_active": true,
+      "must_change_password": false,
+      "email_verified_at": null,
+      "auth_provider": "local",
+      "google_linked": false,
       "rejection_reason": null,
       "permissions": []
     }
@@ -367,6 +381,10 @@ Success (200):
       "role": "volunteer",
       "status": "approved",
       "is_active": true,
+      "must_change_password": false,
+      "email_verified_at": "2026-12-07T09:00:00+08:00",
+      "auth_provider": "local",
+      "google_linked": false,
       "rejection_reason": null,
       "permissions": []
     }
@@ -383,6 +401,128 @@ Errors:
 | 403 | `{ "message": "Please use the admin portal to log in." }` (admin/superadmin on mobile login) or `{ "message": "This account is disabled." }` (`is_active: false`) |
 | 422 | `{ "message": "The given data was invalid.", "errors": { "email": ["The email field is required."] } }` |
 | 429 | `{ "message": "Too many attempts. Try again later." }` or `{ "message": "Too many failed sign-in attempts. Please try again in 15 minute(s)." }` (with `Retry-After` header) |
+
+---
+
+### POST /api/auth/google
+
+Who: public (rate-limited). Mobile volunteers only. Verifies a Google Sign-In ID token (`id_token`) on the server against Google's token verification keys (`aud` must match `GOOGLE_CLIENT_ID`, and Google `email_verified` must be `true`):
+
+- **If an existing volunteer matches** `google_id` or normalized `email`: signs them in, auto-links `google_id` and sets `email_verified_at` if still `null`, updates `last_login_at`, logs `login` (`module: "auth"`) with IP, and returns `needs_registration: false` plus `{ token, user }`. Disabled, archived, soft-deleted, anonymized, or admin/superadmin accounts return `403`.
+- **If no account exists yet**: returns `200` with `needs_registration: true` and `google_profile` so the mobile app can pre-fill registration while still collecting 18+ birthdate, Santolan residency, Valid ID, and RA 10173 privacy consent.
+
+Request:
+
+```json
+{
+  "id_token": "<google-id-token>"
+}
+```
+
+Success (200 — existing volunteer):
+
+```json
+{
+  "data": {
+    "needs_registration": false,
+    "token": "2|placeholder-sanctum-token",
+    "user": {
+      "id": 12,
+      "name": "Juan Dela Cruz",
+      "email": "juan@gmail.com",
+      "role": "volunteer",
+      "status": "approved",
+      "is_active": true,
+      "must_change_password": false,
+      "email_verified_at": "2026-12-07T09:00:00+08:00",
+      "auth_provider": "google",
+      "google_linked": true,
+      "rejection_reason": null,
+      "permissions": []
+    }
+  },
+  "message": "Logged in with Google."
+}
+```
+
+Success (200 — new resident, proceed to registration):
+
+```json
+{
+  "data": {
+    "needs_registration": true,
+    "google_profile": {
+      "name": "Juan Dela Cruz",
+      "email": "juan@gmail.com"
+    }
+  },
+  "message": "Complete volunteer registration to continue."
+}
+```
+
+Errors:
+
+| Code | Meaning |
+|---|---|
+| 401 | Invalid, expired, or unverified Google ID token (`aud` mismatch or `email_verified` false). |
+| 403 | Account belongs to an admin/superadmin, or volunteer account is disabled, archived, soft-deleted, or anonymized. |
+| 422 | Missing `id_token` field. |
+| 429 | Too many requests. |
+
+---
+
+### POST /api/forgot-password
+
+Who: public (rate-limited, 3/min). Requests a 6-digit password reset code via email. To prevent account enumeration, **always returns `200` with the same message** whether or not the email exists. When an active, non-deleted, non-archived account matches, invalidates any prior unused reset codes, stores a hashed 6-digit OTP in `password_reset_codes` (15-minute expiry, max 5 verification attempts), and emails the code.
+
+Request:
+
+```json
+{
+  "email": "juan@example.com"
+}
+```
+
+Success (200):
+
+```json
+{
+  "data": {
+    "expires_in_minutes": 15
+  },
+  "message": "If an active account exists for that email, a 6-digit reset code has been sent."
+}
+```
+
+Errors: `422` (missing/invalid email format), `429`.
+
+---
+
+### POST /api/reset-password
+
+Who: public (rate-limited, 5/min). Validates the 6-digit OTP from `password_reset_codes`, updates the user's password (min 8 chars, letters + numbers, confirmed), clears `must_change_password`, marks `used_at`, revokes **all** existing Sanctum tokens, clears any login lockout, and writes a `password_reset` entry in `activity_logs` (`module: "auth"`) with IP. Exceeding 5 failed attempts on a code invalidates it (`422`).
+
+Request:
+
+```json
+{
+  "email": "juan@example.com",
+  "code": "482910",
+  "password": "NewPassword456",
+  "password_confirmation": "NewPassword456"
+}
+```
+
+Success (200):
+
+```json
+{
+  "data": null,
+  "message": "Password reset successfully. Please sign in with your new password."
+}
+```
+
+Errors: `422` (invalid/expired/exhausted code, invalid email, or weak/unconfirmed password), `429`.
 
 ---
 
@@ -413,6 +553,9 @@ Success (200):
       "status": "approved",
       "is_active": true,
       "must_change_password": false,
+      "email_verified_at": "2026-12-07T09:00:00+08:00",
+      "auth_provider": "local",
+      "google_linked": false,
       "rejection_reason": null,
       "permissions": ["volunteer_approvals", "operation_management", "attendance_confirmation"]
     }
@@ -484,6 +627,9 @@ Success (200):
     "status": "approved",
     "is_active": true,
     "must_change_password": false,
+    "email_verified_at": "2026-12-07T09:00:00+08:00",
+    "auth_provider": "local",
+    "google_linked": false,
     "rejection_reason": null,
     "permissions": [],
     "profile": {
@@ -543,6 +689,103 @@ Errors:
 
 ---
 
+### POST /api/me/email-verification/send
+
+Who: any logged-in user (rate-limited, 3/min). No body. Invalidates any previous unused codes for the user, generates a 6-digit OTP hashed in `email_verification_codes` (15-minute expiry, max 5 verification attempts), and sends it to the user's `email`.
+
+Success (200):
+
+```json
+{
+  "data": {
+    "email": "juan@example.com",
+    "expires_in_minutes": 15
+  },
+  "message": "Verification code sent to your email."
+}
+```
+
+Errors:
+
+| Code | Meaning |
+|---|---|
+| 401 | Missing, wrong, or expired token. |
+| 409 | Email is already verified (`email_verified_at` is not null). |
+| 429 | Too many requests (3/min). |
+
+---
+
+### POST /api/me/email-verification/verify
+
+Who: any logged-in user (rate-limited, 5/min). Checks the 6-digit OTP against the active code in `email_verification_codes` (max 5 attempts before the code is invalidated). On match, sets `users.email_verified_at = now()`, sets `used_at = now()`, and writes `email_verified` in `activity_logs` (`module: "auth"`) with IP.
+
+Request:
+
+```json
+{
+  "code": "482910"
+}
+```
+
+Success (200):
+
+```json
+{
+  "data": {
+    "email_verified_at": "2026-12-07T09:15:00+08:00"
+  },
+  "message": "Email verified successfully."
+}
+```
+
+Errors:
+
+| Code | Meaning |
+|---|---|
+| 401 | Missing, wrong, or expired token. |
+| 409 | Email is already verified. |
+| 422 | Missing/invalid 6-digit format, wrong code, expired code, or max attempts reached. |
+| 429 | Too many requests. |
+
+---
+
+### POST /api/me/google/link
+
+Who: active volunteer (`auth:sanctum`). Links a verified Google account (`google_id`) to the authenticated volunteer. Verifies Google's `id_token` (`aud` = `GOOGLE_CLIENT_ID`, `email_verified = true`), checks that the Google email matches the signed-in user's email and that `google_id` is not already linked to another user, sets `google_id` (and `email_verified_at` if null), and logs `google_linked` (`module: "auth"`) with IP.
+
+Request:
+
+```json
+{
+  "id_token": "<google-id-token>"
+}
+```
+
+Success (200):
+
+```json
+{
+  "data": {
+    "auth_provider": "local",
+    "google_linked": true,
+    "email_verified_at": "2026-12-07T09:15:00+08:00"
+  },
+  "message": "Google account linked."
+}
+```
+
+Errors:
+
+| Code | Meaning |
+|---|---|
+| 401 | Missing/invalid Sanctum token or invalid/expired Google `id_token`. |
+| 403 | Caller is an admin/superadmin or inactive/disabled volunteer. |
+| 409 | Account already has a Google link, `google_id` is linked to another account, or Google email does not match caller's email. |
+| 422 | Missing `id_token`. |
+| 429 | Too many requests. |
+
+---
+
 ### PUT /api/me
 
 Who: any logged-in user. Updates only the fields sent. `email`, `role`, `status`, and `is_active` cannot be changed here.
@@ -572,6 +815,9 @@ Success (200): same shape as `GET /api/me`, with `"message": "Profile updated."`
     "status": "approved",
     "is_active": true,
     "must_change_password": false,
+    "email_verified_at": "2026-12-07T09:00:00+08:00",
+    "auth_provider": "local",
+    "google_linked": false,
     "rejection_reason": null,
     "permissions": [],
     "profile": {
@@ -687,6 +933,7 @@ Default list excludes archived and soft-deleted volunteers. Success (200):
       "is_resident": true,
       "status": "pending",
       "is_active": true,
+      "email_verified_at": "2026-12-07T09:00:00+08:00",
       "rejection_reason": null,
       "approved_by": null,
       "approved_at": null,
