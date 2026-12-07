@@ -466,6 +466,7 @@ Errors:
 |---|---|
 | 401 | Invalid, expired, or unverified Google ID token (`aud` mismatch or `email_verified` false). |
 | 403 | Account belongs to an admin/superadmin, or volunteer account is disabled, archived, soft-deleted, or anonymized. |
+| 409 | Account email is already linked to a different Google account. |
 | 422 | Missing `id_token` field. |
 | 429 | Too many requests. |
 

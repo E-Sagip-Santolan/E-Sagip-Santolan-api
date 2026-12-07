@@ -24,6 +24,7 @@ class VolunteerResource extends JsonResource
             'is_resident' => $this->volunteerProfile ? (bool) $this->volunteerProfile->is_resident : null,
             'status' => $this->status,
             'is_active' => (bool) $this->is_active,
+            'email_verified_at' => $this->email_verified_at?->setTimezone('Asia/Manila')->toIso8601String(),
             'rejection_reason' => $this->rejection_reason,
             'approved_by' => $this->approved_by,
             'approved_at' => $this->approved_at?->toIso8601String(),

@@ -8,6 +8,7 @@ use App\Http\Controllers\AttendanceController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\CommunityController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\GoogleAuthController;
 use App\Http\Controllers\GuideController;
 use App\Http\Controllers\HealthController;
 use App\Http\Controllers\OperationController;
@@ -31,6 +32,9 @@ Route::post('/register/check-email', [AuthController::class, 'checkEmail'])
 Route::post('/login', [AuthController::class, 'login'])
     ->middleware('throttle:login');
 
+Route::post('/auth/google', [GoogleAuthController::class, 'signIn'])
+    ->middleware('throttle:login');
+
 Route::post('/admin/login', [AuthController::class, 'adminLogin'])
     ->middleware('throttle:login');
 
@@ -40,6 +44,7 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
     Route::get('/me', [ProfileController::class, 'show']);
     Route::put('/me', [ProfileController::class, 'update']);
     Route::post('/me/change-password', [ProfileController::class, 'changePassword']);
+    Route::post('/me/google/link', [GoogleAuthController::class, 'link']);
     Route::post('/me/resubmit', [ProfileController::class, 'resubmit']);
     Route::post('/me/deactivate', [ProfileController::class, 'deactivate']);
 

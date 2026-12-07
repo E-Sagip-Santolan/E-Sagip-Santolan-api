@@ -10,6 +10,7 @@ use App\Models\ActivityLog;
 use App\Models\User;
 use App\Models\VolunteerProfile;
 use App\Services\ActivityLogger;
+use App\Services\GoogleIdTokenVerifier;
 use App\Services\LoginLockout;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -20,6 +21,7 @@ class AuthController extends Controller
 {
     public function __construct(
         private readonly LoginLockout $loginLockout,
+        private readonly GoogleIdTokenVerifier $googleIdTokenVerifier,
     ) {}
     /**
      * Check whether an email address is available during registration step 1.
@@ -47,16 +49,59 @@ class AuthController extends Controller
     public function register(RegisterRequest $request): JsonResponse
     {
         $data = $request->validated();
+        $email = strtolower(trim($data['email']));
+        $googleId = null;
+        $authProvider = User::AUTH_PROVIDER_LOCAL;
+        $emailVerifiedAt = null;
+
+        if ($request->filled('google_id_token')) {
+            $google = $this->googleIdTokenVerifier->verify((string) $data['google_id_token']);
+
+            if ($google === null) {
+                return response()->json([
+                    'message' => 'The given data was invalid.',
+                    'errors' => [
+                        'google_id_token' => ['Invalid or expired Google sign-in token.'],
+                    ],
+                ], 422);
+            }
+
+            if ($google['email'] !== $email) {
+                return response()->json([
+                    'message' => 'The given data was invalid.',
+                    'errors' => [
+                        'email' => ['Email must match the verified Google account.'],
+                    ],
+                ], 422);
+            }
+
+            if (User::query()->where('google_id', $google['google_id'])->exists()) {
+                return response()->json([
+                    'message' => 'The given data was invalid.',
+                    'errors' => [
+                        'google_id_token' => ['This Google account is already linked to another account.'],
+                    ],
+                ], 422);
+            }
+
+            $googleId = $google['google_id'];
+            $authProvider = User::AUTH_PROVIDER_GOOGLE;
+            $emailVerifiedAt = now();
+        }
+
         $idFile = $request->file('valid_id');
         $idDocumentData = VolunteerProfile::encryptDocumentBinary($idFile->get());
         $idDocumentMime = $idFile->getMimeType() ?: 'image/jpeg';
         $idDocumentSize = (int) $idFile->getSize();
 
-        $user = DB::transaction(function () use ($data, $idDocumentData, $idDocumentMime, $idDocumentSize) {
+        $user = DB::transaction(function () use ($data, $email, $googleId, $authProvider, $emailVerifiedAt, $idDocumentData, $idDocumentMime, $idDocumentSize) {
             // Always force volunteer + pending on public sign-up.
             $user = User::create([
                 'name' => trim($data['name']),
-                'email' => strtolower(trim($data['email'])),
+                'email' => $email,
+                'email_verified_at' => $emailVerifiedAt,
+                'google_id' => $googleId,
+                'auth_provider' => $authProvider,
                 'password' => $data['password'],
                 'role' => User::ROLE_VOLUNTEER,
                 'status' => User::STATUS_PENDING,
@@ -120,26 +165,8 @@ class AuthController extends Controller
             return response()->json(['message' => 'Invalid email or password.'], 401);
         }
 
-        if (! $user->isVolunteer()) {
-            return response()->json(['message' => 'Please use the admin portal to log in.'], 403);
-        }
-
-        if ($user->isAnonymized()) {
-            return response()->json(['message' => 'This account has been permanently deleted.'], 403);
-        }
-
-        if ($user->isSoftDeleted()) {
-            return response()->json([
-                'message' => 'This account is scheduled for deletion. Please contact BDRRMC within 60 days to restore it.',
-            ], 403);
-        }
-
-        if ($user->isArchived()) {
-            return response()->json(['message' => 'This account is archived. Please contact BDRRMC to reactivate.'], 403);
-        }
-
-        if (! $user->is_active) {
-            return response()->json(['message' => 'This account is disabled.'], 403);
+        if ($rejection = $user->volunteerSignInRejection()) {
+            return response()->json(['message' => $rejection['message']], $rejection['status']);
         }
 
         return $this->issueLoginResponse($request, $user, 'mobile', 'login', 'Volunteer signed in.');

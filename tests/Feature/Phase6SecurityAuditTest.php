@@ -20,6 +20,7 @@ class Phase6SecurityAuditTest extends TestCase
             'POST api/register',
             'POST api/register/check-email',
             'POST api/login',
+            'POST api/auth/google',
             'POST api/admin/login',
         ];
 
@@ -29,6 +30,7 @@ class Phase6SecurityAuditTest extends TestCase
             'POST api/register' => ['throttle:register'],
             'POST api/register/check-email' => ['throttle:check-email'],
             'POST api/login' => ['throttle:login'],
+            'POST api/auth/google' => ['throttle:login'],
             'POST api/admin/login' => ['throttle:login'],
             'POST api/guide/ask' => ['throttle:api', 'throttle:guide'],
         ];
@@ -83,6 +85,7 @@ class Phase6SecurityAuditTest extends TestCase
             'POST api/register',
             'POST api/register/check-email',
             'POST api/login',
+            'POST api/auth/google',
             'POST api/admin/login',
         ];
 

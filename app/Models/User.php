@@ -18,6 +18,9 @@ use Laravel\Sanctum\HasApiTokens;
 #[Fillable([
     'name',
     'email',
+    'email_verified_at',
+    'google_id',
+    'auth_provider',
     'password',
     'role',
     'status',
@@ -33,11 +36,15 @@ use Laravel\Sanctum\HasApiTokens;
     'deletion_requested_at',
     'anonymized_at',
 ])]
-#[Hidden(['password', 'remember_token'])]
+#[Hidden(['password', 'remember_token', 'google_id'])]
 class User extends Authenticatable
 {
     /** @use HasFactory<UserFactory> */
     use HasApiTokens, HasFactory, Notifiable;
+
+    public const AUTH_PROVIDER_LOCAL = 'local';
+
+    public const AUTH_PROVIDER_GOOGLE = 'google';
 
     public const ROLE_VOLUNTEER = 'volunteer';
 
@@ -181,6 +188,11 @@ class User extends Authenticatable
         return $this->anonymized_at !== null;
     }
 
+    public function hasGoogleLinked(): bool
+    {
+        return is_string($this->google_id) && $this->google_id !== '';
+    }
+
     public function canBeRestored(): bool
     {
         return $this->isSoftDeleted()
@@ -200,6 +212,9 @@ class User extends Authenticatable
         $this->forceFill([
             'name' => "Deleted Volunteer #{$this->id}",
             'email' => "deleted_{$this->id}@anon.esagip.local",
+            'email_verified_at' => null,
+            'google_id' => null,
+            'auth_provider' => self::AUTH_PROVIDER_LOCAL,
             'password' => Str::random(64),
             'rejection_reason' => null,
             'is_active' => false,
@@ -215,6 +230,39 @@ class User extends Authenticatable
             && ! $this->isSoftDeleted()
             && $this->isVolunteer()
             && $this->status === self::STATUS_APPROVED;
+    }
+
+    /**
+     * Return an error payload when the account is ineligible for volunteer mobile login.
+     *
+     * @return array{message: string, status: int}|null
+     */
+    public function volunteerSignInRejection(): ?array
+    {
+        if (! $this->isVolunteer()) {
+            return ['message' => 'Please use the admin portal to log in.', 'status' => 403];
+        }
+
+        if ($this->isAnonymized()) {
+            return ['message' => 'This account has been permanently deleted.', 'status' => 403];
+        }
+
+        if ($this->isSoftDeleted()) {
+            return [
+                'message' => 'This account is scheduled for deletion. Please contact BDRRMC within 60 days to restore it.',
+                'status' => 403,
+            ];
+        }
+
+        if ($this->isArchived()) {
+            return ['message' => 'This account is archived. Please contact BDRRMC to reactivate.', 'status' => 403];
+        }
+
+        if (! $this->is_active) {
+            return ['message' => 'This account is disabled.', 'status' => 403];
+        }
+
+        return null;
     }
 
     public function syncOperationAvailability(): void
