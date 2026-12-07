@@ -9,10 +9,6 @@ class AppHelpSeeder extends Seeder
 {
     public function run(): void
     {
-        if (app()->isProduction()) {
-            return;
-        }
-
         $now = now();
 
         $entries = [
