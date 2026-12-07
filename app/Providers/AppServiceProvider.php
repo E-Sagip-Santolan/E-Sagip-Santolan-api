@@ -2,8 +2,10 @@
 
 namespace App\Providers;
 
+use App\Mail\Transport\BrevoTransport;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Validation\Rules\Password;
@@ -78,6 +80,8 @@ class AppServiceProvider extends ServiceProvider
             $email = strtolower(trim((string) $request->input('email', '')));
 
             return Limit::perMinute(5)->by($email.'|'.$request->ip());
+        Mail::extend('brevo', function () {
+            return new BrevoTransport((string) config('services.brevo.api_key', ''));
         });
     }
 }
