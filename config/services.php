@@ -44,4 +44,8 @@ return [
         'client_id' => env('GOOGLE_CLIENT_ID'),
     ],
 
+    'brevo' => [
+        'api_key' => env('BREVO_API_KEY'),
+    ],
+
 ];
