@@ -2,6 +2,7 @@
 
 namespace App\Http\Resources;
 
+use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -22,6 +23,9 @@ class UserResource extends JsonResource
             'status' => $this->status,
             'is_active' => (bool) $this->is_active,
             'must_change_password' => (bool) $this->must_change_password,
+            'email_verified_at' => $this->email_verified_at?->setTimezone('Asia/Manila')->toIso8601String(),
+            'auth_provider' => $this->auth_provider ?: User::AUTH_PROVIDER_LOCAL,
+            'google_linked' => $this->hasGoogleLinked(),
             'rejection_reason' => $this->rejection_reason,
             'permissions' => $this->permissionNames(),
         ];

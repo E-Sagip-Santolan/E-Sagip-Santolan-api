@@ -64,6 +64,7 @@ class RegisterRequest extends FormRequest
             'consent' => ['required', 'boolean', 'accepted'],
             'policy_version' => ['sometimes', 'string', 'max:50'],
             'valid_id' => ['required', 'file', 'mimes:jpg,jpeg,png', 'max:5120'],
+            'google_id_token' => ['sometimes', 'nullable', 'string', 'min:10', 'max:4096'],
         ];
     }
 
