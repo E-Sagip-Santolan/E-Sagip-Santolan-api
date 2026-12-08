@@ -115,6 +115,7 @@ class AttendanceAdminController extends Controller
             );
             $wasCreated = $attendance->wasRecentlyCreated;
             $attendance->load(['signup.user', 'signup.operation']);
+            $attendance->signup->user?->syncOperationAvailability();
 
             $details = sprintf(
                 'attendance_id=%d, volunteer_id=%d, operation_id=%d',
@@ -169,6 +170,10 @@ class AttendanceAdminController extends Controller
 
             $attendance->save();
             $attendance->load(['signup.user', 'signup.operation']);
+
+            if ($status === Attendance::STATUS_CONFIRMED) {
+                $attendance->signup->user?->syncOperationAvailability();
+            }
 
             $action = $status === Attendance::STATUS_CONFIRMED
                 ? 'attendance_confirmed'
