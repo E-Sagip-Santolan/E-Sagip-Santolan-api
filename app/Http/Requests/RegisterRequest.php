@@ -3,9 +3,11 @@
 namespace App\Http\Requests;
 
 use App\Models\VolunteerProfile;
+use App\Support\InputRules;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Password;
+use Illuminate\Validation\Validator;
 
 class RegisterRequest extends FormRequest
 {
@@ -18,11 +20,19 @@ class RegisterRequest extends FormRequest
     }
 
     /**
-     * Normalize string booleans sent via multipart/form-data from mobile clients.
+     * Normalize email case, phone formatting, and multipart string booleans before validation.
      */
     protected function prepareForValidation(): void
     {
         $normalized = [];
+
+        if ($this->has('email') && is_string($this->input('email'))) {
+            $normalized['email'] = InputRules::normalizeEmail($this->input('email'));
+        }
+
+        if ($this->has('contact_number') && is_string($this->input('contact_number'))) {
+            $normalized['contact_number'] = InputRules::normalizePhone($this->input('contact_number'));
+        }
 
         foreach (['is_resident', 'consent'] as $field) {
             if ($this->has($field) && is_string($this->input($field))) {
@@ -49,13 +59,13 @@ class RegisterRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'name' => ['required', 'string', 'max:255'],
+            'name' => InputRules::personName(required: true),
             'email' => ['required', 'string', 'email', 'max:255', 'unique:users,email'],
             'password' => ['required', 'confirmed', Password::defaults()],
-            'contact_number' => ['required', 'string', 'max:50'],
+            'contact_number' => InputRules::phone(required: true),
             'address_area' => ['required', 'string', 'max:255'],
             // Use Asia/Manila so residents turning 18 today are accepted even when UTC is still yesterday.
-            'birthdate' => ['required', 'date', 'before_or_equal:'.now('Asia/Manila')->subYears(18)->toDateString()],
+            'birthdate' => InputRules::birthdate(required: true),
             'is_resident' => ['required', 'boolean', 'accepted'],
             'availability' => ['sometimes', 'string', Rule::in(VolunteerProfile::AVAILABILITIES)],
             'training' => ['nullable', 'string', 'max:1000'],
@@ -69,6 +79,25 @@ class RegisterRequest extends FormRequest
     }
 
     /**
+     * Reject passwords that contain the user's email address or email local-part.
+     */
+    public function withValidator(Validator $validator): void
+    {
+        $validator->after(function (Validator $validator): void {
+            if ($validator->errors()->has('password')) {
+                return;
+            }
+
+            $password = (string) $this->input('password', '');
+            $email = is_string($this->input('email')) ? $this->input('email') : null;
+
+            if (InputRules::passwordContainsEmail($password, $email)) {
+                $validator->errors()->add('password', 'Your password cannot contain your email address.');
+            }
+        });
+    }
+
+    /**
      * Custom messages matching docs/api.md.
      *
      * @return array<string, string>
@@ -76,7 +105,10 @@ class RegisterRequest extends FormRequest
     public function messages(): array
     {
         return [
+            'name.regex' => 'Name may only contain letters, spaces, hyphens, apostrophes, and periods.',
+            'contact_number.regex' => 'Please enter a valid phone number (7 to 15 digits, optional leading +).',
             'birthdate.before_or_equal' => 'You must be 18 or older.',
+            'birthdate.after_or_equal' => 'Please enter a valid date of birth.',
             'is_resident.accepted' => 'You must be a resident of Barangay Santolan.',
             'consent.accepted' => 'You must accept the privacy notice.',
             'skills.*.exists' => 'The selected skill is invalid.',

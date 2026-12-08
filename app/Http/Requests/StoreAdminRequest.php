@@ -4,6 +4,7 @@ namespace App\Http\Requests;
 
 use App\Models\AdminPermission;
 use App\Models\User;
+use App\Support\InputRules;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rule;
@@ -20,6 +21,15 @@ class StoreAdminRequest extends FormRequest
         return true;
     }
 
+    protected function prepareForValidation(): void
+    {
+        if ($this->has('email') && is_string($this->input('email'))) {
+            $this->merge([
+                'email' => InputRules::normalizeEmail($this->input('email')),
+            ]);
+        }
+    }
+
     /**
      * Validation rules for creating an admin account.
      *
@@ -28,7 +38,7 @@ class StoreAdminRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'name' => ['required', 'string', 'max:255'],
+            'name' => InputRules::personName(required: true),
             'email' => ['required', 'string', 'email', 'max:255', 'unique:users,email'],
             'password' => ['required', Password::defaults()],
             'role' => ['required', 'string', Rule::in([User::ROLE_ADMIN, User::ROLE_SUPERADMIN])],
@@ -44,6 +54,13 @@ class StoreAdminRequest extends FormRequest
     public function withValidator(Validator $validator): void
     {
         $validator->after(function (Validator $validator): void {
+            $email = is_string($this->input('email')) ? $this->input('email') : null;
+
+            if (! $validator->errors()->has('password')
+                && InputRules::passwordContainsEmail((string) $this->input('password', ''), $email)) {
+                $validator->errors()->add('password', 'Password cannot contain the account email address.');
+            }
+
             if ($validator->errors()->has('role') || $validator->errors()->has('current_password')) {
                 return;
             }
@@ -78,6 +95,7 @@ class StoreAdminRequest extends FormRequest
     public function messages(): array
     {
         return [
+            'name.regex' => 'Name may only contain letters, spaces, hyphens, apostrophes, and periods.',
             'permissions.*.in' => 'The selected permission is invalid.',
         ];
     }

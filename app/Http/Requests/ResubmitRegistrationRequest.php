@@ -4,6 +4,7 @@ namespace App\Http\Requests;
 
 use App\Models\User;
 use App\Models\VolunteerProfile;
+use App\Support\InputRules;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -20,18 +21,28 @@ class ResubmitRegistrationRequest extends FormRequest
     }
 
     /**
-     * Normalize string booleans sent via multipart/form-data from mobile clients.
+     * Normalize phone formatting and multipart string booleans before validation.
      */
     protected function prepareForValidation(): void
     {
+        $normalized = [];
+
+        if ($this->has('contact_number') && is_string($this->input('contact_number'))) {
+            $normalized['contact_number'] = InputRules::normalizePhone($this->input('contact_number'));
+        }
+
         if ($this->has('is_resident') && is_string($this->input('is_resident'))) {
             $value = strtolower($this->input('is_resident'));
 
             if ($value === 'true') {
-                $this->merge(['is_resident' => true]);
+                $normalized['is_resident'] = true;
             } elseif ($value === 'false') {
-                $this->merge(['is_resident' => false]);
+                $normalized['is_resident'] = false;
             }
+        }
+
+        if ($normalized !== []) {
+            $this->merge($normalized);
         }
     }
 
@@ -47,11 +58,11 @@ class ResubmitRegistrationRequest extends FormRequest
             && ! empty($user->volunteerProfile?->id_document_data);
 
         return [
-            'name' => ['sometimes', 'string', 'max:255'],
-            'contact_number' => ['sometimes', 'string', 'max:50'],
+            'name' => InputRules::personName(required: false),
+            'contact_number' => InputRules::phone(required: false),
             'address_area' => ['sometimes', 'string', 'max:255'],
             // Use Asia/Manila so residents turning 18 today are accepted even when UTC is still yesterday.
-            'birthdate' => ['sometimes', 'date', 'before_or_equal:'.now('Asia/Manila')->subYears(18)->toDateString()],
+            'birthdate' => InputRules::birthdate(required: false),
             'is_resident' => ['sometimes', 'boolean', 'accepted'],
             'availability' => ['sometimes', 'string', Rule::in(VolunteerProfile::AVAILABILITIES)],
             'training' => ['nullable', 'string', 'max:1000'],
@@ -74,7 +85,10 @@ class ResubmitRegistrationRequest extends FormRequest
     public function messages(): array
     {
         return [
+            'name.regex' => 'Name may only contain letters, spaces, hyphens, apostrophes, and periods.',
+            'contact_number.regex' => 'Please enter a valid phone number (7 to 15 digits, optional + country code).',
             'birthdate.before_or_equal' => 'You must be 18 or older.',
+            'birthdate.after_or_equal' => 'Please enter a valid date of birth.',
             'is_resident.accepted' => 'You must be a resident of Barangay Santolan.',
             'skills.*.exists' => 'The selected skill is invalid.',
             'valid_id.required' => 'Please upload a valid ID image (JPG or PNG, max 5 MB).',

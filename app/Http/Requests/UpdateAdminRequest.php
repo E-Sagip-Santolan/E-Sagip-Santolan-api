@@ -4,6 +4,7 @@ namespace App\Http\Requests;
 
 use App\Models\AdminPermission;
 use App\Models\User;
+use App\Support\InputRules;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rule;
@@ -27,7 +28,7 @@ class UpdateAdminRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'name' => ['sometimes', 'string', 'max:255'],
+            'name' => InputRules::personName(required: false),
             'role' => ['sometimes', 'string', Rule::in([User::ROLE_ADMIN, User::ROLE_SUPERADMIN])],
             'permissions' => ['sometimes', 'array'],
             'permissions.*' => ['string', Rule::in(AdminPermission::ALL)],
@@ -66,6 +67,7 @@ class UpdateAdminRequest extends FormRequest
     public function messages(): array
     {
         return [
+            'name.regex' => 'Name may only contain letters, spaces, hyphens, apostrophes, and periods.',
             'permissions.*.in' => 'The selected permission is invalid.',
         ];
     }

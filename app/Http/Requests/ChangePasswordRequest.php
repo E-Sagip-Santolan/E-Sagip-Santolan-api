@@ -2,8 +2,10 @@
 
 namespace App\Http\Requests;
 
+use App\Support\InputRules;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rules\Password;
+use Illuminate\Validation\Validator;
 
 class ChangePasswordRequest extends FormRequest
 {
@@ -26,6 +28,22 @@ class ChangePasswordRequest extends FormRequest
             'current_password' => ['required', 'string', 'current_password'],
             'password' => ['required', 'string', 'confirmed', 'different:current_password', Password::defaults()],
         ];
+    }
+
+    /**
+     * Reject new passwords containing the authenticated user's email address.
+     */
+    public function withValidator(Validator $validator): void
+    {
+        $validator->after(function (Validator $validator): void {
+            if ($validator->errors()->has('password')) {
+                return;
+            }
+
+            if (InputRules::passwordContainsEmail((string) $this->input('password', ''), $this->user()?->email)) {
+                $validator->errors()->add('password', 'Password cannot contain your email address.');
+            }
+        });
     }
 
     /**
