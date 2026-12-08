@@ -471,6 +471,11 @@ class OperationController extends Controller
                         ->where('operations.starts_at', '>=', $dayStart->toDateTimeString())
                         ->where('operations.starts_at', '<', $dayEnd->toDateTimeString());
                 })
+                // Confirmed check-outs release the volunteer to join another operation on the same day.
+                ->whereDoesntHave('attendance', function (Builder $attendance) {
+                    $attendance->where('status', Attendance::STATUS_CONFIRMED)
+                        ->whereNotNull('checkout_at');
+                })
                 ->exists();
 
             if ($hasSameDaySignup) {

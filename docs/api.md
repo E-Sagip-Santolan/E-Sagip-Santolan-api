@@ -1672,7 +1672,7 @@ Errors:
 
 Who: approved active volunteers only. An operation must be scheduled and `starts_at` must be in the future. Sign-up and safety acknowledgment are saved together in a transaction that locks the operation row to prevent overbooking and the volunteer row to serialize their sign-up requests. Duplicate sign-ups, full operations, and stale reminder versions are rejected. Volunteers do not need to hold one of the operation's required skills to sign up.
 
-A volunteer may have only one active sign-up per Asia/Manila calendar date, based on each operation's `starts_at`. Active sign-ups on scheduled, ongoing, or completed operations count. A cancelled sign-up, admin-removed sign-up, or sign-up on a cancelled operation does not count and frees the volunteer's allowance for that day.
+A volunteer may have only one active sign-up per Asia/Manila calendar date, based on each operation's `starts_at`. Active sign-ups on scheduled/ongoing (`ends_at > now`) operations count unless the volunteer already has a `confirmed` attendance record with a non-null `checkout_at` for that sign-up. A cancelled sign-up, admin-removed sign-up, sign-up on a cancelled/completed operation, or confirmed checked-out sign-up does not count and frees the volunteer's allowance for that day.
 
 Request:
 
@@ -1966,7 +1966,7 @@ Errors:
 
 ### POST /api/attendance/{id}/confirm
 
-Who: active admins with `attendance_confirmation`, or `superadmin`. Only a `pending` attendance record can be confirmed. Sets `status` to `confirmed`, `confirmed_by` to the admin ID, and `confirmed_at` to the current server time. Logs `attendance_confirmed` in module `Attendance`.
+Who: active admins with `attendance_confirmation`, or `superadmin`. Only a `pending` attendance record can be confirmed. Sets `status` to `confirmed`, `confirmed_by` to the admin ID, and `confirmed_at` to the current server time. Syncs the volunteer's `availability` back to `available` (from `on_operation`) if they have no other unconfirmed/ongoing scheduled operation. Logs `attendance_confirmed` in module `Attendance`.
 
 Request: no body.
 
@@ -2044,7 +2044,7 @@ Errors:
 
 ### POST /api/operations/{id}/attendance/manual
 
-Who: active admins with `attendance_confirmation`, or `superadmin`. The volunteer must have an active sign-up for the operation, and the operation must not be cancelled. Creates or updates that sign-up's attendance record with `source: "manual"`, `status: "confirmed"`, `confirmed_by` set to the admin ID, and `confirmed_at` set to the current server time. Logs `attendance_manual` in module `Attendance`.
+Who: active admins with `attendance_confirmation`, or `superadmin`. The volunteer must have an active sign-up for the operation, and the operation must not be cancelled. Creates or updates that sign-up's attendance record with `source: "manual"`, `status: "confirmed"`, `confirmed_by` set to the admin ID, and `confirmed_at` set to the current server time. Syncs the volunteer's `availability` back to `available` (from `on_operation`) if they have no other unconfirmed/ongoing scheduled operation. Logs `attendance_manual` in module `Attendance`.
 
 Request:
 

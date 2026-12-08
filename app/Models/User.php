@@ -273,6 +273,11 @@ class User extends Authenticatable
                 $query->where('status', Operation::STATUS_SCHEDULED)
                     ->where('ends_at', '>', now());
             })
+            // Exclude signups where the volunteer's check-out has already been confirmed.
+            ->whereDoesntHave('attendance', function ($query) {
+                $query->where('status', Attendance::STATUS_CONFIRMED)
+                    ->whereNotNull('checkout_at');
+            })
             ->exists();
 
         $profile = $this->volunteerProfile;
@@ -281,12 +286,17 @@ class User extends Authenticatable
             return;
         }
 
-        $availability = $hasActiveOperation
-            ? VolunteerProfile::AVAILABILITY_ON_OPERATION
-            : VolunteerProfile::AVAILABILITY_AVAILABLE;
+        if ($hasActiveOperation) {
+            if ($profile->availability !== VolunteerProfile::AVAILABILITY_ON_OPERATION) {
+                $profile->forceFill(['availability' => VolunteerProfile::AVAILABILITY_ON_OPERATION])->save();
+            }
 
-        if ($profile->availability !== $availability) {
-            $profile->forceFill(['availability' => $availability])->save();
+            return;
+        }
+
+        // Only restore 'available' from 'on_operation' so manual 'unavailable' status is preserved.
+        if ($profile->availability === VolunteerProfile::AVAILABILITY_ON_OPERATION) {
+            $profile->forceFill(['availability' => VolunteerProfile::AVAILABILITY_AVAILABLE])->save();
         }
     }
 

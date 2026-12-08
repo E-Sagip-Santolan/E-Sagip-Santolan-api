@@ -5,7 +5,9 @@ namespace Tests\Feature;
 use App\Models\AdminPermission;
 use App\Models\Attendance;
 use App\Models\Operation;
+use App\Models\Signup;
 use App\Models\User;
+use App\Models\VolunteerProfile;
 use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -51,6 +53,63 @@ class AttendanceReviewTest extends TestCase
             'details' => "attendance_id={$attendance->id}, volunteer_id={$volunteer->id}, operation_id={$operation->id}",
             'ip_address' => '203.0.113.31',
         ]);
+    }
+
+    public function test_confirming_checkout_restores_volunteer_availability_when_no_other_active_operation_exists(): void
+    {
+        $admin = $this->createAdminWithAttendancePermission();
+        [$attendance, $volunteer] = $this->createAttendance();
+        $profile = VolunteerProfile::create([
+            'user_id' => $volunteer->id,
+            'contact_number' => '09171234567',
+            'address_area' => 'Zone 1, Santolan',
+            'birthdate' => '2000-05-14',
+            'is_resident' => true,
+            'availability' => VolunteerProfile::AVAILABILITY_ON_OPERATION,
+        ]);
+
+        $this->actingAs($admin)
+            ->postJson("/api/attendance/{$attendance->id}/confirm")
+            ->assertOk();
+
+        $this->assertSame(VolunteerProfile::AVAILABILITY_AVAILABLE, $profile->fresh()->availability);
+    }
+
+    public function test_confirming_checkout_keeps_on_operation_when_another_active_operation_exists(): void
+    {
+        $admin = $this->createAdminWithAttendancePermission();
+        [$attendance, $volunteer] = $this->createAttendance();
+        $profile = VolunteerProfile::create([
+            'user_id' => $volunteer->id,
+            'contact_number' => '09171234567',
+            'address_area' => 'Zone 1, Santolan',
+            'birthdate' => '2000-05-14',
+            'is_resident' => true,
+            'availability' => VolunteerProfile::AVAILABILITY_ON_OPERATION,
+        ]);
+        $nextStart = Carbon::parse('2026-12-11 08:00:00', 'Asia/Manila')->utc();
+        $otherOperation = Operation::create([
+            'title' => 'Follow-up Operation',
+            'description' => 'Dummy operation details.',
+            'location' => 'Santolan Multi-Purpose Hall',
+            'starts_at' => $nextStart,
+            'ends_at' => $nextStart->copy()->addHours(4),
+            'volunteer_slots' => 10,
+            'safety_reminder' => 'Follow the team lead instructions.',
+            'safety_reminder_version' => '1.0',
+            'status' => Operation::STATUS_SCHEDULED,
+        ]);
+        $otherOperation->signups()->create([
+            'user_id' => $volunteer->id,
+            'status' => Signup::STATUS_SIGNED_UP,
+            'created_at' => now(),
+        ]);
+
+        $this->actingAs($admin)
+            ->postJson("/api/attendance/{$attendance->id}/confirm")
+            ->assertOk();
+
+        $this->assertSame(VolunteerProfile::AVAILABILITY_ON_OPERATION, $profile->fresh()->availability);
     }
 
     public function test_admin_rejects_pending_attendance_without_storing_reviewer(): void

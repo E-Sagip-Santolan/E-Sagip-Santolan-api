@@ -7,6 +7,7 @@ use App\Models\Attendance;
 use App\Models\Operation;
 use App\Models\Signup;
 use App\Models\User;
+use App\Models\VolunteerProfile;
 use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -56,6 +57,50 @@ class ManualAttendanceTest extends TestCase
             'details' => "attendance_id={$attendance->id}, volunteer_id={$volunteer->id}, operation_id={$operation->id}",
             'ip_address' => '203.0.113.41',
         ]);
+    }
+
+    public function test_manual_attendance_restores_volunteer_availability_and_allows_same_day_signup(): void
+    {
+        $admin = $this->createAdminWithAttendancePermission();
+        [$operation, $volunteer] = $this->createOperationAndVolunteer();
+        $profile = VolunteerProfile::create([
+            'user_id' => $volunteer->id,
+            'contact_number' => '09171234567',
+            'address_area' => 'Zone 1, Santolan',
+            'birthdate' => '2000-05-14',
+            'is_resident' => true,
+            'availability' => VolunteerProfile::AVAILABILITY_ON_OPERATION,
+        ]);
+        $secondStart = Carbon::parse('2026-12-10 13:00:00', 'Asia/Manila')->utc();
+        $secondOperation = Operation::create([
+            'title' => 'Afternoon Operation',
+            'description' => 'Dummy operation details.',
+            'location' => 'Santolan Multi-Purpose Hall',
+            'starts_at' => $secondStart,
+            'ends_at' => $secondStart->copy()->addHours(4),
+            'volunteer_slots' => 10,
+            'safety_reminder' => 'Follow the team lead instructions.',
+            'safety_reminder_version' => '1.0',
+            'status' => Operation::STATUS_SCHEDULED,
+        ]);
+
+        $this->actingAs($admin)
+            ->postJson("/api/operations/{$operation->id}/attendance/manual", [
+                'user_id' => $volunteer->id,
+                'checkin_at' => '2026-12-10T00:00:00Z',
+                'checkout_at' => '2026-12-10T02:00:00Z',
+            ])
+            ->assertCreated();
+
+        $this->assertSame(VolunteerProfile::AVAILABILITY_AVAILABLE, $profile->fresh()->availability);
+
+        $this->actingAs($volunteer)
+            ->postJson("/api/operations/{$secondOperation->id}/signup", [
+                'safety_acknowledged' => true,
+                'reminder_version' => '1.0',
+            ])
+            ->assertCreated()
+            ->assertJsonPath('data.operation_id', $secondOperation->id);
     }
 
     public function test_superadmin_can_create_manual_attendance(): void
