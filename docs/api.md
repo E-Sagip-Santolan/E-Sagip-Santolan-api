@@ -1436,7 +1436,7 @@ Request:
 }
 ```
 
-`ends_at` must be later than `starts_at`; `volunteer_slots` must be at least `1`; every skill ID must exist. New reminders start at version `1.0`.
+`starts_at` must be in the future; `ends_at` must be later than `starts_at`; `volunteer_slots` must be between `1` and `1000`; every skill ID must exist. New reminders start at version `1.0`.
 
 Success (201): same response shape as `GET /api/operations/{id}`, with the created operation and `"message": "Operation created."`
 
@@ -1446,12 +1446,12 @@ Errors:
 |---|---|
 | 401 | Missing, wrong, or expired token. |
 | 403 | Caller is a volunteer, disabled, or lacks `operation_management`. |
-| 422 | Invalid fields, end time not after start time, slots below `1`, or invalid skill IDs. |
+| 422 | Invalid fields, past `starts_at`, end time not after start time, slots outside `1`–`1000`, or invalid skill IDs. |
 | 429 | Too many requests. |
 
 #### PUT /api/operations/{id}
 
-Who: active admins with `operation_management`, or `superadmin`. Updates only supplied fields among `title`, `description`, `location`, `starts_at`, `ends_at`, `volunteer_slots`, `safety_reminder`, and `skills`. If `skills` is sent, it replaces the required-skill list. A changed `safety_reminder` increments `safety_reminder_version` (for example, `1.0` to `1.1`); unchanged reminder text does not change the version. `volunteer_slots` cannot be lowered below the current `signed_up_count`. Set `status` to `scheduled` only to revive a cancelled operation; use the cancel/complete actions to set those states. Logs `operation_updated` in module `operations`, including the request IP.
+Who: active admins with `operation_management`, or `superadmin`. Updates only supplied fields among `title`, `description`, `location`, `starts_at`, `ends_at`, `volunteer_slots`, `safety_reminder`, and `skills`. If `starts_at` is changed, the new start time must be in the future (existing ongoing operations can still be edited when `starts_at` is unchanged). If `skills` is sent, it replaces the required-skill list. A changed `safety_reminder` increments `safety_reminder_version` (for example, `1.0` to `1.1`); unchanged reminder text does not change the version. `volunteer_slots` cannot be lowered below the current `signed_up_count`. Set `status` to `scheduled` only to revive a cancelled operation; use the cancel/complete actions to set those states. Logs `operation_updated` in module `operations`, including the request IP.
 
 Request (partial):
 

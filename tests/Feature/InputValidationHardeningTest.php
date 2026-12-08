@@ -205,5 +205,43 @@ class InputValidationHardeningTest extends TestCase
             'volunteer_slots' => 5000,
         ])->assertUnprocessable()
             ->assertJsonValidationErrors(['volunteer_slots']);
+
+        // Past starts_at rejected on create -> 422
+        $this->postJson('/api/operations', [
+            'title' => 'Past Operation',
+            'location' => 'Santolan Covered Court',
+            'starts_at' => now()->subHour()->toIso8601String(),
+            'ends_at' => now()->addHours(2)->toIso8601String(),
+            'volunteer_slots' => 10,
+            'safety_reminder' => 'Bring gloves.',
+        ])->assertUnprocessable()
+            ->assertJsonValidationErrors(['starts_at']);
+
+        // Rescheduling an operation into the past rejected -> 422
+        $this->putJson("/api/operations/{$operation->id}", [
+            'starts_at' => now()->subMinutes(30)->toIso8601String(),
+        ])->assertUnprocessable()
+            ->assertJsonValidationErrors(['starts_at']);
+
+        // Ongoing operation (existing starts_at already in the past) can still be updated -> 200
+        $ongoing = Operation::create([
+            'title' => 'Ongoing Operation',
+            'location' => 'Santolan Covered Court',
+            'starts_at' => now()->subHour(),
+            'ends_at' => now()->addHours(3),
+            'volunteer_slots' => 10,
+            'safety_reminder' => 'Bring gloves.',
+            'safety_reminder_version' => '1.0',
+            'status' => Operation::STATUS_SCHEDULED,
+            'checkin_code' => '654321',
+            'created_by' => $superadmin->id,
+        ]);
+
+        $this->putJson("/api/operations/{$ongoing->id}", [
+            'title' => 'Ongoing Operation Updated',
+            'volunteer_slots' => 15,
+        ])->assertOk()
+            ->assertJsonPath('data.title', 'Ongoing Operation Updated')
+            ->assertJsonPath('data.volunteer_slots', 15);
     }
 }
