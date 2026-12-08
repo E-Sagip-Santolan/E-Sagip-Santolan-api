@@ -85,6 +85,8 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
     });
 
     Route::middleware('permission:operation_management')->group(function () {
+        Route::post('/operations/scan-paper', [OperationController::class, 'scanPaper'])
+            ->middleware('throttle:10,1');
         Route::post('/operations', [OperationController::class, 'store']);
         Route::put('/operations/{id}', [OperationController::class, 'update'])->whereNumber('id');
         Route::post('/operations/{id}/cancel', [OperationController::class, 'cancel'])->whereNumber('id');

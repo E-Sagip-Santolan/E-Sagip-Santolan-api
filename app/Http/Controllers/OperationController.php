@@ -6,10 +6,12 @@ use App\Http\Requests\StoreOperationRequest;
 use App\Http\Requests\UpdateOperationRequest;
 use App\Http\Requests\ListOperationsRequest;
 use App\Http\Requests\ListOperationSignupsRequest;
+use App\Http\Requests\ScanPaperOperationRequest;
 use App\Http\Requests\SignUpForOperationRequest;
 use App\Http\Resources\OperationDetailResource;
 use App\Http\Resources\OperationResource;
 use App\Http\Resources\OperationSignupListResource;
+use App\Http\Resources\ScannedOperationDraftResource;
 use App\Http\Resources\SignupResource;
 use App\Models\ActivityLog;
 use App\Models\Attendance;
@@ -17,6 +19,7 @@ use App\Models\Operation;
 use App\Models\Signup;
 use App\Models\User;
 use App\Services\ActivityLogger;
+use App\Services\OperationPaperScanner;
 use Carbon\Carbon;
 use DateTimeInterface;
 use Illuminate\Database\Eloquent\Builder;
@@ -27,6 +30,22 @@ use Illuminate\Validation\ValidationException;
 
 class OperationController extends Controller
 {
+    public function scanPaper(ScanPaperOperationRequest $request, OperationPaperScanner $scanner): JsonResponse
+    {
+        $draft = $scanner->scan($request->file('image'));
+
+        if ($draft === null) {
+            return response()->json([
+                'message' => 'Could not read the paper form right now. Please try a clearer photo or fill out the form manually.',
+            ], 503);
+        }
+
+        return response()->json([
+            'data' => new ScannedOperationDraftResource($draft),
+            'message' => 'Paper form scanned. Review the extracted fields before creating the operation.',
+        ], 200);
+    }
+
     public function store(StoreOperationRequest $request): JsonResponse
     {
         $data = $request->validated();

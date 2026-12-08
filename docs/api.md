@@ -176,6 +176,7 @@ Every endpoint below can return `429`. Every protected endpoint can return `401`
 | PUT | `/api/admins/{id}` | `superadmin` only | Edit an admin (`name`, `role`, `permissions`, `is_active`) — logs action with IP |
 | GET | `/api/operations` | Approved active volunteer, active admin with `operation_management`, or `superadmin` | List and filter operations |
 | GET | `/api/operations/{id}` | Approved active volunteer, active admin with `operation_management`, or `superadmin` | Get operation details and safety reminder |
+| POST | `/api/operations/scan-paper` | Active admin with `operation_management`, or `superadmin` | Scan a paper operation form photo with Gemini and return an editable draft |
 | POST | `/api/operations` | Active admin with `operation_management`, or `superadmin` | Create an operation — logs action with IP |
 | PUT | `/api/operations/{id}` | Active admin with `operation_management`, or `superadmin` | Update or revive an operation — logs action with IP |
 | POST | `/api/operations/{id}/cancel` | Active admin with `operation_management`, or `superadmin` | Cancel an operation — logs action with IP |
@@ -1417,6 +1418,45 @@ Errors:
 | 404 | Operation not found or is not visible to the requesting volunteer. |
 | 429 | Too many requests. |
 
+#### POST /api/operations/scan-paper
+
+Who: active admins with `operation_management`, or `superadmin` (rate-limited to 10 requests/minute). Accepts `multipart/form-data` with an `image` file (`jpg`, `jpeg`, `png`, or `webp`, max 5 MB). Reads the photo in memory only (never stored or logged) and uses Gemini to extract an editable operation draft so the admin can review, edit, or cancel before calling `POST /api/operations`. Do not scan pages containing personal resident information.
+
+Request (`multipart/form-data`):
+
+| Field | Type | Rule |
+|---|---|---|
+| `image` | file | Required — `jpg`, `jpeg`, `png`, or `webp`, max 5 MB |
+
+Success (200):
+
+```json
+{
+  "data": {
+    "title": "Flood Relief Distribution",
+    "description": "Distribute relief packs to affected families in Zone 3.",
+    "location": "Santolan Multi-Purpose Hall",
+    "starts_at": "2026-12-15T08:00:00+08:00",
+    "ends_at": "2026-12-15T12:00:00+08:00",
+    "volunteer_slots": 15,
+    "skills": [1, 3],
+    "safety_reminder": "Wear boots and bring drinking water.",
+    "warnings": []
+  },
+  "message": "Paper form scanned. Review the extracted fields before creating the operation."
+}
+```
+
+Errors:
+
+| Code | Meaning |
+|---|---|
+| 401 | Missing, wrong, or expired token. |
+| 403 | Caller is a volunteer, disabled admin, or lacks `operation_management`. |
+| 422 | Missing, invalid, or oversized `image` file. |
+| 429 | Too many scan requests. |
+| 503 | Gemini is unavailable, unconfigured, or returned an unreadable response. |
+
 #### POST /api/operations
 
 Who: active admins with `operation_management`, or `superadmin`. Creates a scheduled operation and logs `operation_created` in module `operations`, including the request IP.
@@ -1477,6 +1517,45 @@ Errors:
 | 422 | Invalid fields, invalid skill IDs, end time not after start time, or slots lower than current sign-ups. |
 | 429 | Too many requests. |
 
+#### POST /api/operations/scan-paper
+
+Who: active admins with `operation_management`, or `superadmin` (rate-limited to 10 requests/minute). Accepts `multipart/form-data` with an `image` file (`jpg`, `jpeg`, `png`, or `webp`, max 5 MB). Reads the photo in memory only (never stored or logged) and uses Gemini to extract an editable operation draft so the admin can review, edit, or cancel before calling `POST /api/operations`. Do not scan pages containing personal resident information.
+
+Request (`multipart/form-data`):
+
+| Field | Type | Rule |
+|---|---|---|
+| `image` | file | Required — `jpg`, `jpeg`, `png`, or `webp`, max 5 MB |
+
+Success (200):
+
+```json
+{
+  "data": {
+    "title": "Flood Relief Distribution",
+    "description": "Distribute relief packs to affected families in Zone 3.",
+    "location": "Santolan Multi-Purpose Hall",
+    "starts_at": "2026-12-15T08:00:00+08:00",
+    "ends_at": "2026-12-15T12:00:00+08:00",
+    "volunteer_slots": 15,
+    "skills": [1, 3],
+    "safety_reminder": "Wear boots and bring drinking water.",
+    "warnings": []
+  },
+  "message": "Paper form scanned. Review the extracted fields before creating the operation."
+}
+```
+
+Errors:
+
+| Code | Meaning |
+|---|---|
+| 401 | Missing, wrong, or expired token. |
+| 403 | Caller is a volunteer, disabled admin, or lacks `operation_management`. |
+| 422 | Missing, invalid, or oversized `image` file. |
+| 429 | Too many scan requests. |
+| 503 | Gemini is unavailable, unconfigured, or returned an unreadable response. |
+
 #### POST /api/operations/{id}/cancel
 
 Who: active admins with `operation_management`, or `superadmin`. Sets stored status to `cancelled`, including when the operation has started, and logs `operation_cancelled` in module `operations` with the request IP. Existing sign-ups remain recorded. A completed operation cannot be cancelled. Volunteers cannot cancel their sign-up while the operation is cancelled; the action is available again if it is revived before `starts_at`.
@@ -1505,6 +1584,45 @@ Errors:
 | 404 | Operation not found. |
 | 409 | Completed or archived operations cannot be cancelled. |
 | 429 | Too many requests. |
+
+#### POST /api/operations/scan-paper
+
+Who: active admins with `operation_management`, or `superadmin` (rate-limited to 10 requests/minute). Accepts `multipart/form-data` with an `image` file (`jpg`, `jpeg`, `png`, or `webp`, max 5 MB). Reads the photo in memory only (never stored or logged) and uses Gemini to extract an editable operation draft so the admin can review, edit, or cancel before calling `POST /api/operations`. Do not scan pages containing personal resident information.
+
+Request (`multipart/form-data`):
+
+| Field | Type | Rule |
+|---|---|---|
+| `image` | file | Required — `jpg`, `jpeg`, `png`, or `webp`, max 5 MB |
+
+Success (200):
+
+```json
+{
+  "data": {
+    "title": "Flood Relief Distribution",
+    "description": "Distribute relief packs to affected families in Zone 3.",
+    "location": "Santolan Multi-Purpose Hall",
+    "starts_at": "2026-12-15T08:00:00+08:00",
+    "ends_at": "2026-12-15T12:00:00+08:00",
+    "volunteer_slots": 15,
+    "skills": [1, 3],
+    "safety_reminder": "Wear boots and bring drinking water.",
+    "warnings": []
+  },
+  "message": "Paper form scanned. Review the extracted fields before creating the operation."
+}
+```
+
+Errors:
+
+| Code | Meaning |
+|---|---|
+| 401 | Missing, wrong, or expired token. |
+| 403 | Caller is a volunteer, disabled admin, or lacks `operation_management`. |
+| 422 | Missing, invalid, or oversized `image` file. |
+| 429 | Too many scan requests. |
+| 503 | Gemini is unavailable, unconfigured, or returned an unreadable response. |
 
 #### POST /api/operations/{id}/complete
 
@@ -1538,6 +1656,45 @@ Errors:
 | 409 | Cancelled or archived operations cannot be completed. |
 | 429 | Too many requests. |
 
+#### POST /api/operations/scan-paper
+
+Who: active admins with `operation_management`, or `superadmin` (rate-limited to 10 requests/minute). Accepts `multipart/form-data` with an `image` file (`jpg`, `jpeg`, `png`, or `webp`, max 5 MB). Reads the photo in memory only (never stored or logged) and uses Gemini to extract an editable operation draft so the admin can review, edit, or cancel before calling `POST /api/operations`. Do not scan pages containing personal resident information.
+
+Request (`multipart/form-data`):
+
+| Field | Type | Rule |
+|---|---|---|
+| `image` | file | Required — `jpg`, `jpeg`, `png`, or `webp`, max 5 MB |
+
+Success (200):
+
+```json
+{
+  "data": {
+    "title": "Flood Relief Distribution",
+    "description": "Distribute relief packs to affected families in Zone 3.",
+    "location": "Santolan Multi-Purpose Hall",
+    "starts_at": "2026-12-15T08:00:00+08:00",
+    "ends_at": "2026-12-15T12:00:00+08:00",
+    "volunteer_slots": 15,
+    "skills": [1, 3],
+    "safety_reminder": "Wear boots and bring drinking water.",
+    "warnings": []
+  },
+  "message": "Paper form scanned. Review the extracted fields before creating the operation."
+}
+```
+
+Errors:
+
+| Code | Meaning |
+|---|---|
+| 401 | Missing, wrong, or expired token. |
+| 403 | Caller is a volunteer, disabled admin, or lacks `operation_management`. |
+| 422 | Missing, invalid, or oversized `image` file. |
+| 429 | Too many scan requests. |
+| 503 | Gemini is unavailable, unconfigured, or returned an unreadable response. |
+
 #### POST /api/operations/{id}/archive
 
 Who: active admins with `operation_management`, or `superadmin`. Archives a `completed` or `cancelled` operation (including operations whose `ends_at` has passed), sets `archived_at` and `archived_by`, and logs `operation_archived` in module `operations` with the request IP. Scheduled, ongoing, or already-archived operations return `409`. Archived operations remain included in operations reports.
@@ -1568,6 +1725,45 @@ Errors:
 | 404 | Operation not found. |
 | 409 | Operation is already archived, or is still `scheduled` / `ongoing`. |
 | 429 | Too many requests. |
+
+#### POST /api/operations/scan-paper
+
+Who: active admins with `operation_management`, or `superadmin` (rate-limited to 10 requests/minute). Accepts `multipart/form-data` with an `image` file (`jpg`, `jpeg`, `png`, or `webp`, max 5 MB). Reads the photo in memory only (never stored or logged) and uses Gemini to extract an editable operation draft so the admin can review, edit, or cancel before calling `POST /api/operations`. Do not scan pages containing personal resident information.
+
+Request (`multipart/form-data`):
+
+| Field | Type | Rule |
+|---|---|---|
+| `image` | file | Required — `jpg`, `jpeg`, `png`, or `webp`, max 5 MB |
+
+Success (200):
+
+```json
+{
+  "data": {
+    "title": "Flood Relief Distribution",
+    "description": "Distribute relief packs to affected families in Zone 3.",
+    "location": "Santolan Multi-Purpose Hall",
+    "starts_at": "2026-12-15T08:00:00+08:00",
+    "ends_at": "2026-12-15T12:00:00+08:00",
+    "volunteer_slots": 15,
+    "skills": [1, 3],
+    "safety_reminder": "Wear boots and bring drinking water.",
+    "warnings": []
+  },
+  "message": "Paper form scanned. Review the extracted fields before creating the operation."
+}
+```
+
+Errors:
+
+| Code | Meaning |
+|---|---|
+| 401 | Missing, wrong, or expired token. |
+| 403 | Caller is a volunteer, disabled admin, or lacks `operation_management`. |
+| 422 | Missing, invalid, or oversized `image` file. |
+| 429 | Too many scan requests. |
+| 503 | Gemini is unavailable, unconfigured, or returned an unreadable response. |
 
 #### POST /api/operations/{id}/unarchive
 
@@ -1668,6 +1864,45 @@ Errors:
 | 422 | Operation has already started. |
 | 429 | Too many requests. |
 
+#### POST /api/operations/scan-paper
+
+Who: active admins with `operation_management`, or `superadmin` (rate-limited to 10 requests/minute). Accepts `multipart/form-data` with an `image` file (`jpg`, `jpeg`, `png`, or `webp`, max 5 MB). Reads the photo in memory only (never stored or logged) and uses Gemini to extract an editable operation draft so the admin can review, edit, or cancel before calling `POST /api/operations`. Do not scan pages containing personal resident information.
+
+Request (`multipart/form-data`):
+
+| Field | Type | Rule |
+|---|---|---|
+| `image` | file | Required — `jpg`, `jpeg`, `png`, or `webp`, max 5 MB |
+
+Success (200):
+
+```json
+{
+  "data": {
+    "title": "Flood Relief Distribution",
+    "description": "Distribute relief packs to affected families in Zone 3.",
+    "location": "Santolan Multi-Purpose Hall",
+    "starts_at": "2026-12-15T08:00:00+08:00",
+    "ends_at": "2026-12-15T12:00:00+08:00",
+    "volunteer_slots": 15,
+    "skills": [1, 3],
+    "safety_reminder": "Wear boots and bring drinking water.",
+    "warnings": []
+  },
+  "message": "Paper form scanned. Review the extracted fields before creating the operation."
+}
+```
+
+Errors:
+
+| Code | Meaning |
+|---|---|
+| 401 | Missing, wrong, or expired token. |
+| 403 | Caller is a volunteer, disabled admin, or lacks `operation_management`. |
+| 422 | Missing, invalid, or oversized `image` file. |
+| 429 | Too many scan requests. |
+| 503 | Gemini is unavailable, unconfigured, or returned an unreadable response. |
+
 #### POST /api/operations/{id}/signup
 
 Who: approved active volunteers only. An operation must be scheduled and `starts_at` must be in the future. Sign-up and safety acknowledgment are saved together in a transaction that locks the operation row to prevent overbooking and the volunteer row to serialize their sign-up requests. Duplicate sign-ups, full operations, and stale reminder versions are rejected. Volunteers do not need to hold one of the operation's required skills to sign up.
@@ -1707,6 +1942,45 @@ Errors:
 | 404 | Operation not found. |
 | 422 | Safety acknowledgment is not true, reminder version is stale, operation is not scheduled or has started, operation is full, volunteer already has a sign-up for this operation, or volunteer already has an active sign-up for another active (`scheduled` or `ongoing`) operation on the same Asia/Manila calendar date. |
 | 429 | Too many requests. |
+
+#### POST /api/operations/scan-paper
+
+Who: active admins with `operation_management`, or `superadmin` (rate-limited to 10 requests/minute). Accepts `multipart/form-data` with an `image` file (`jpg`, `jpeg`, `png`, or `webp`, max 5 MB). Reads the photo in memory only (never stored or logged) and uses Gemini to extract an editable operation draft so the admin can review, edit, or cancel before calling `POST /api/operations`. Do not scan pages containing personal resident information.
+
+Request (`multipart/form-data`):
+
+| Field | Type | Rule |
+|---|---|---|
+| `image` | file | Required — `jpg`, `jpeg`, `png`, or `webp`, max 5 MB |
+
+Success (200):
+
+```json
+{
+  "data": {
+    "title": "Flood Relief Distribution",
+    "description": "Distribute relief packs to affected families in Zone 3.",
+    "location": "Santolan Multi-Purpose Hall",
+    "starts_at": "2026-12-15T08:00:00+08:00",
+    "ends_at": "2026-12-15T12:00:00+08:00",
+    "volunteer_slots": 15,
+    "skills": [1, 3],
+    "safety_reminder": "Wear boots and bring drinking water.",
+    "warnings": []
+  },
+  "message": "Paper form scanned. Review the extracted fields before creating the operation."
+}
+```
+
+Errors:
+
+| Code | Meaning |
+|---|---|
+| 401 | Missing, wrong, or expired token. |
+| 403 | Caller is a volunteer, disabled admin, or lacks `operation_management`. |
+| 422 | Missing, invalid, or oversized `image` file. |
+| 429 | Too many scan requests. |
+| 503 | Gemini is unavailable, unconfigured, or returned an unreadable response. |
 
 #### POST /api/operations/{id}/cancel-signup
 
