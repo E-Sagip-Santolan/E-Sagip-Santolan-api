@@ -104,6 +104,14 @@ class OperationController extends Controller
                 ? Carbon::parse($data['ends_at'])->utc()
                 : $operation->ends_at->copy();
 
+            if (array_key_exists('starts_at', $data)
+                && ! $effectiveStartsAt->equalTo($operation->starts_at)
+                && ! $effectiveStartsAt->isFuture()) {
+                throw ValidationException::withMessages([
+                    'starts_at' => ['Operation start date and time cannot be in the past.'],
+                ]);
+            }
+
             if (! $effectiveEndsAt->greaterThan($effectiveStartsAt)) {
                 throw ValidationException::withMessages([
                     'ends_at' => ['The end time must be after the start time.'],
