@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests;
 
+use App\Support\InputRules;
 use Illuminate\Foundation\Http\FormRequest;
 
 class StoreOperationRequest extends FormRequest
@@ -22,7 +23,7 @@ class StoreOperationRequest extends FormRequest
             'location' => ['required', 'string', 'max:255'],
             'starts_at' => ['required', 'date'],
             'ends_at' => ['required', 'date', 'after:starts_at'],
-            'volunteer_slots' => ['required', 'integer', 'min:1'],
+            'volunteer_slots' => ['required', 'integer', 'min:1', 'max:'.InputRules::MAX_VOLUNTEER_SLOTS],
             'safety_reminder' => ['required', 'string', 'max:2000'],
             'skills' => ['sometimes', 'array'],
             'skills.*' => ['integer', 'exists:skills,id'],

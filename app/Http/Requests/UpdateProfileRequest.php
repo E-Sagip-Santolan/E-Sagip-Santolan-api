@@ -3,6 +3,7 @@
 namespace App\Http\Requests;
 
 use App\Models\VolunteerProfile;
+use App\Support\InputRules;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -17,6 +18,18 @@ class UpdateProfileRequest extends FormRequest
     }
 
     /**
+     * Strip spaces and dashes from contact numbers before format validation.
+     */
+    protected function prepareForValidation(): void
+    {
+        if ($this->has('contact_number') && is_string($this->input('contact_number'))) {
+            $this->merge([
+                'contact_number' => InputRules::normalizePhone($this->input('contact_number')),
+            ]);
+        }
+    }
+
+    /**
      * Validation rules for partial profile updates.
      *
      * @return array<string, mixed>
@@ -24,8 +37,8 @@ class UpdateProfileRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'name' => ['sometimes', 'string', 'max:255'],
-            'contact_number' => ['sometimes', 'string', 'max:50'],
+            'name' => InputRules::personName(required: false),
+            'contact_number' => InputRules::phone(required: false),
             'address_area' => ['sometimes', 'string', 'max:255'],
             'availability' => ['sometimes', 'string', Rule::in(VolunteerProfile::AVAILABILITIES)],
             'training' => ['sometimes', 'nullable', 'string', 'max:1000'],
@@ -42,6 +55,8 @@ class UpdateProfileRequest extends FormRequest
     public function messages(): array
     {
         return [
+            'name.regex' => 'Name may only contain letters, spaces, hyphens, apostrophes, and periods.',
+            'contact_number.regex' => 'Please enter a valid phone number (7 to 15 digits, optional leading +).',
             'skills.*.exists' => 'The selected skill is invalid.',
         ];
     }

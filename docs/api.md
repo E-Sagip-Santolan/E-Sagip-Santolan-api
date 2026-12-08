@@ -56,7 +56,17 @@ Error:
 ### Password rules
 
 - Minimum **8 characters**, containing at least **one letter** and **one number**.
+- Passwords cannot contain the account's email address (or email local-part of 4+ characters).
 - Passwords are always stored hashed and are never returned in responses or written to logs.
+
+### Input sanitization & field validation
+
+- **HTML/XSS cleaning:** All `/api/*` string inputs (except password and OAuth token fields) have `<script>`/`<style>` blocks and HTML tags stripped and whitespace trimmed server-side before validation.
+- **Email normalization:** Registration and admin creation lowercase and trim `email` before checking uniqueness so mixed-case duplicates return `422`.
+- **Person names:** 2–120 characters; letters (including `Ñ`/`ñ`), spaces, hyphens, apostrophes, and periods only.
+- **Phone numbers (`contact_number`):** Spaces, dashes, and parentheses are stripped before validation; must be 7–15 digits with an optional leading `+` (e.g. `09171234567`, `+639171234567`).
+- **Birthdate:** Must correspond to ages **18 to 120** (`Asia/Manila`).
+- **Operation slots (`volunteer_slots`):** Integer between **1 and 1,000**.
 
 ### Rate limiting
 

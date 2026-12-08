@@ -3,6 +3,7 @@
 namespace App\Http\Requests;
 
 use App\Models\Operation;
+use App\Support\InputRules;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -24,7 +25,7 @@ class UpdateOperationRequest extends FormRequest
             'location' => ['sometimes', 'string', 'max:255'],
             'starts_at' => ['sometimes', 'date'],
             'ends_at' => ['sometimes', 'date'],
-            'volunteer_slots' => ['sometimes', 'integer', 'min:1'],
+            'volunteer_slots' => ['sometimes', 'integer', 'min:1', 'max:'.InputRules::MAX_VOLUNTEER_SLOTS],
             'safety_reminder' => ['sometimes', 'string', 'max:2000'],
             'skills' => ['sometimes', 'array'],
             'skills.*' => ['integer', 'exists:skills,id'],
