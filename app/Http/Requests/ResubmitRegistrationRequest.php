@@ -78,6 +78,7 @@ class ResubmitRegistrationRequest extends FormRequest
                 'mimes:jpg,jpeg,png',
                 'max:5120',
             ],
+            'selfie' => ['sometimes', 'nullable', 'file', 'mimes:jpg,jpeg,png', 'max:5120'],
         ];
     }
 

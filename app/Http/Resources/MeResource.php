@@ -46,6 +46,7 @@ class MeResource extends JsonResource
             'auth_provider' => $this->auth_provider ?: User::AUTH_PROVIDER_LOCAL,
             'google_linked' => $this->hasGoogleLinked(),
             'rejection_reason' => $this->rejection_reason,
+            'rejection_reasons' => is_array($this->rejection_reasons) ? array_values($this->rejection_reasons) : [],
             'permissions' => $this->permissionNames(),
             'profile' => $profile,
         ];

@@ -36,15 +36,20 @@ class VolunteerProfile extends Model
         'id_document_mime',
         'id_document_size',
         'id_document_uploaded_at',
+        'selfie_data',
+        'selfie_mime',
+        'selfie_size',
+        'selfie_uploaded_at',
     ];
 
     /**
-     * Never serialize raw ID document payloads in JSON responses.
+     * Never serialize raw ID document or selfie payloads in JSON responses.
      *
      * @var array<int, string>
      */
     protected $hidden = [
         'id_document_data',
+        'selfie_data',
     ];
 
     /**
@@ -57,6 +62,8 @@ class VolunteerProfile extends Model
             'is_resident' => 'boolean',
             'id_document_size' => 'integer',
             'id_document_uploaded_at' => 'datetime',
+            'selfie_size' => 'integer',
+            'selfie_uploaded_at' => 'datetime',
         ];
     }
 
@@ -101,8 +108,19 @@ class VolunteerProfile extends Model
      */
     public function decodeIdDocumentBinary(): ?string
     {
-        $raw = $this->id_document_data;
+        return $this->decodeStoredBinary($this->id_document_data);
+    }
 
+    /**
+     * Decode an encrypted selfie image into raw image bytes.
+     */
+    public function decodeSelfieBinary(): ?string
+    {
+        return $this->decodeStoredBinary($this->selfie_data);
+    }
+
+    private function decodeStoredBinary(mixed $raw): ?string
+    {
         if (! is_string($raw) || $raw === '') {
             return null;
         }

@@ -6,13 +6,19 @@ use App\Http\Requests\ArchiveVolunteerRequest;
 use App\Http\Requests\ListVolunteersRequest;
 use App\Http\Requests\RejectVolunteerRequest;
 use App\Http\Resources\VolunteerResource;
+use App\Mail\VolunteerDecisionMail;
 use App\Models\User;
+use App\Models\UserNotification;
 use App\Services\ActivityLogger;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Str;
+use Throwable;
 
 class VolunteerController extends Controller
 {
@@ -154,7 +160,9 @@ class VolunteerController extends Controller
      */
     public function approve(Request $request, int $id): JsonResponse
     {
-        return DB::transaction(function () use ($request, $id): JsonResponse {
+        $approvedVolunteer = null;
+
+        $response = DB::transaction(function () use ($request, $id, &$approvedVolunteer): JsonResponse {
             $volunteer = $this->findActionablePendingVolunteer($id, 'approved', 'Only pending volunteers can be approved.');
 
             if ($volunteer instanceof JsonResponse) {
@@ -166,6 +174,16 @@ class VolunteerController extends Controller
                 'approved_by' => $request->user()->id,
                 'approved_at' => now(),
                 'rejection_reason' => null,
+                'rejection_reasons' => null,
+            ]);
+
+            UserNotification::create([
+                'user_id' => $volunteer->id,
+                'type' => UserNotification::TYPE_VOLUNTEER_APPROVED,
+                'title' => 'Volunteer Application Approved',
+                'body' => 'Your Barangay Santolan E-Sagip volunteer account has been verified and approved. You can now browse and join recovery operations.',
+                'bullets' => [],
+                'created_at' => now(),
             ]);
 
             ActivityLogger::log(
@@ -176,23 +194,50 @@ class VolunteerController extends Controller
             );
 
             $volunteer->refresh()->load(['volunteerProfile', 'skills']);
+            $approvedVolunteer = $volunteer;
 
             return response()->json([
                 'data' => new VolunteerResource($volunteer),
                 'message' => 'Volunteer approved.',
             ], 200);
         });
+
+        if ($approvedVolunteer instanceof User) {
+            try {
+                Mail::to($approvedVolunteer->email)->send(new VolunteerDecisionMail($approvedVolunteer, User::STATUS_APPROVED));
+            } catch (Throwable $e) {
+                Log::warning('Volunteer approval email failed to send.', [
+                    'volunteer_id' => $approvedVolunteer->id,
+                    'exception' => $e::class,
+                ]);
+            }
+        }
+
+        return $response;
     }
 
     /**
-     * Reject a pending volunteer (reason optional) and record the action in activity_logs.
+     * Reject a pending volunteer (with optional bullet reasons), notify them, and log the action.
      */
     public function reject(RejectVolunteerRequest $request, int $id): JsonResponse
     {
-        $reason = $request->validated('reason');
-        $reason = is_string($reason) && trim($reason) !== '' ? trim($reason) : null;
+        $rawReason = $request->validated('reason');
+        $rawReason = is_string($rawReason) && trim($rawReason) !== '' ? trim($rawReason) : null;
 
-        return DB::transaction(function () use ($request, $id, $reason): JsonResponse {
+        $bullets = collect((array) $request->validated('reasons', []))
+            ->filter(static fn (mixed $item): bool => is_string($item) && trim($item) !== '')
+            ->map(static fn (string $item): string => trim($item))
+            ->values()
+            ->all();
+
+        if ($rawReason !== null && ! in_array($rawReason, $bullets, true)) {
+            $bullets[] = $rawReason;
+        }
+
+        $reasonSummary = $rawReason ?? ($bullets !== [] ? Str::limit(implode('; ', $bullets), 255, '') : null);
+        $rejectedVolunteer = null;
+
+        $response = DB::transaction(function () use ($request, $id, $reasonSummary, $bullets, &$rejectedVolunteer): JsonResponse {
             $volunteer = $this->findActionablePendingVolunteer($id, 'rejected', 'Only pending volunteers can be rejected.');
 
             if ($volunteer instanceof JsonResponse) {
@@ -201,12 +246,22 @@ class VolunteerController extends Controller
 
             $volunteer->update([
                 'status' => User::STATUS_REJECTED,
-                'rejection_reason' => $reason,
+                'rejection_reason' => $reasonSummary,
+                'rejection_reasons' => $bullets !== [] ? $bullets : null,
+            ]);
+
+            UserNotification::create([
+                'user_id' => $volunteer->id,
+                'type' => UserNotification::TYPE_VOLUNTEER_REJECTED,
+                'title' => 'Volunteer Application Needs Updates',
+                'body' => 'Your registration was not approved yet. Please review the items below, update your details, and resubmit in the app.',
+                'bullets' => $bullets,
+                'created_at' => now(),
             ]);
 
             $details = "Rejected volunteer #{$volunteer->id} ({$volunteer->email}).";
-            if ($reason !== null) {
-                $details .= " Reason: {$reason}";
+            if ($reasonSummary !== null) {
+                $details .= " Reason: {$reasonSummary}";
             }
 
             ActivityLogger::log(
@@ -217,12 +272,26 @@ class VolunteerController extends Controller
             );
 
             $volunteer->refresh()->load(['volunteerProfile', 'skills']);
+            $rejectedVolunteer = $volunteer;
 
             return response()->json([
                 'data' => new VolunteerResource($volunteer),
                 'message' => 'Volunteer rejected.',
             ], 200);
         });
+
+        if ($rejectedVolunteer instanceof User) {
+            try {
+                Mail::to($rejectedVolunteer->email)->send(new VolunteerDecisionMail($rejectedVolunteer, User::STATUS_REJECTED, $bullets));
+            } catch (Throwable $e) {
+                Log::warning('Volunteer rejection email failed to send.', [
+                    'volunteer_id' => $rejectedVolunteer->id,
+                    'exception' => $e::class,
+                ]);
+            }
+        }
+
+        return $response;
     }
 
     /**
@@ -432,6 +501,57 @@ class VolunteerController extends Controller
 
         return response($binary, 200, [
             'Content-Type' => $profile->id_document_mime ?: 'image/jpeg',
+            'Content-Length' => (string) strlen($binary),
+            'Cache-Control' => 'private, no-store',
+        ]);
+    }
+
+    /**
+     * Stream a volunteer's private selfie photo for side-by-side ID comparison.
+     */
+    public function selfie(Request $request, int $id): Response|JsonResponse
+    {
+        $volunteer = User::query()
+            ->where('role', User::ROLE_VOLUNTEER)
+            ->with('volunteerProfile')
+            ->find($id);
+
+        $profile = $volunteer?->volunteerProfile;
+
+        if (! $volunteer || ! $profile || empty($profile->selfie_data)) {
+            return response()->json(['message' => 'Not found.'], 404);
+        }
+
+        $binary = $profile->decodeSelfieBinary();
+
+        if ($binary === null) {
+            return response()->json(['message' => 'Not found.'], 404);
+        }
+
+        $caller = $request->user();
+        if ($caller instanceof User && $caller->role === User::ROLE_ADMIN) {
+            $decisionAt = match ($volunteer->status) {
+                User::STATUS_APPROVED => $volunteer->approved_at ?? $volunteer->updated_at,
+                User::STATUS_REJECTED => $volunteer->updated_at,
+                default => null,
+            };
+
+            if ($decisionAt !== null && $decisionAt->lte(now()->subDays(30))) {
+                return response()->json([
+                    'message' => 'This selfie photo is past the 30-day administrative review window; only the Superadmin can view archived identity photos.',
+                ], 403);
+            }
+        }
+
+        ActivityLogger::log(
+            $request->user(),
+            'volunteer_selfie_viewed',
+            'volunteers',
+            "Viewed selfie photo for volunteer #{$volunteer->id} ({$volunteer->email}).",
+        );
+
+        return response($binary, 200, [
+            'Content-Type' => $profile->selfie_mime ?: 'image/jpeg',
             'Content-Length' => (string) strlen($binary),
             'Cache-Control' => 'private, no-store',
         ]);

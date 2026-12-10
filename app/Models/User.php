@@ -30,6 +30,7 @@ use Laravel\Sanctum\HasApiTokens;
     'rbac_preset',
     'status',
     'rejection_reason',
+    'rejection_reasons',
     'approved_by',
     'approved_at',
     'is_active',
@@ -76,6 +77,7 @@ class User extends Authenticatable
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
             'approved_at' => 'datetime',
+            'rejection_reasons' => 'array',
             'is_active' => 'boolean',
             'must_change_password' => 'boolean',
             'last_login_at' => 'datetime',
@@ -367,6 +369,11 @@ class User extends Authenticatable
             'name_extension' => $extension,
             'name' => $composed !== '' ? $composed : ($existing?->name ?? ''),
         ], static fn (mixed $v, string $k): bool => in_array($k, ['middle_name', 'name_extension'], true) || $v !== null, ARRAY_FILTER_USE_BOTH);
+    }
+
+    public function userNotifications(): HasMany
+    {
+        return $this->hasMany(UserNotification::class);
     }
 
     /**

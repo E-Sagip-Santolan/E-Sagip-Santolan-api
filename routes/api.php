@@ -14,6 +14,7 @@ use App\Http\Controllers\GoogleAuthController;
 use App\Http\Controllers\GuideController;
 use App\Http\Controllers\HealthController;
 use App\Http\Controllers\InternalCronController;
+use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\OperationController;
 use App\Http\Controllers\PasswordResetController;
 use App\Http\Controllers\ProfileController;
@@ -70,6 +71,9 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
         Route::post('/me/google/link', [GoogleAuthController::class, 'link']);
         Route::post('/me/resubmit', [ProfileController::class, 'resubmit']);
         Route::post('/me/deactivate', [ProfileController::class, 'deactivate']);
+        Route::get('/notifications', [NotificationController::class, 'index']);
+        Route::post('/notifications/{id}/read', [NotificationController::class, 'markRead'])->whereNumber('id');
+        Route::post('/notifications/read-all', [NotificationController::class, 'markAllRead']);
 
     Route::middleware('role:admin,superadmin')->get('/admin/dashboard', [DashboardController::class, 'index']);
 
@@ -169,6 +173,7 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
         Route::get('/volunteers', [VolunteerController::class, 'index']);
         Route::get('/volunteers/summary', [VolunteerController::class, 'summary']);
         Route::get('/volunteers/{id}/id-document', [VolunteerController::class, 'idDocument'])->whereNumber('id');
+        Route::get('/volunteers/{id}/selfie', [VolunteerController::class, 'selfie'])->whereNumber('id');
         Route::post('/volunteers/{id}/approve', [VolunteerController::class, 'approve'])->whereNumber('id');
         Route::post('/volunteers/{id}/reject', [VolunteerController::class, 'reject'])->whereNumber('id');
         Route::post('/volunteers/{id}/archive', [VolunteerController::class, 'archive'])->whereNumber('id');

@@ -163,10 +163,14 @@ Every endpoint below can return `429`. Every protected endpoint can return `401`
 | POST | `/api/me/email-verification/verify` | Any logged-in user | Verify email with 6-digit OTP and set `email_verified_at` — logs `email_verified` with IP |
 | POST | `/api/me/google/link` | Active volunteer | Link a Google account (`google_id`) to the signed-in volunteer — logs `google_linked` with IP |
 | POST | `/api/me/resubmit` | Rejected active volunteer | Update registration details/ID and resubmit for approval (`status: pending`) |
-| POST | `/api/me/deactivate` | Active volunteer | Self-deactivate / soft-delete own account (60-day recovery window) — logs action with IP |
+| POST | `/api/me/deactivate` | Active volunteer | Self-deactivate / soft-delete own account (archive-only retention) — logs action with IP |
+| GET | `/api/notifications` | Any logged-in user | List caller's in-app notifications with `unread_count` |
+| POST | `/api/notifications/{id}/read` | Any logged-in user | Mark one notification as read |
+| POST | `/api/notifications/read-all` | Any logged-in user | Mark all caller notifications as read |
 | GET | `/api/volunteers` | Admin with `volunteer_approvals`, or `superadmin` | List and filter volunteers (includes contact details & `has_valid_id`) |
 | GET | `/api/volunteers/summary` | Admin with `volunteer_approvals`, or `superadmin` | Volunteer counts by status |
-| GET | `/api/volunteers/{id}/id-document` | Admin with `volunteer_approvals`, or `superadmin` | Stream volunteer's private valid ID image — logs `volunteer_id_viewed` with IP |
+| GET | `/api/volunteers/{id}/id-document` | Admin with `volunteer_approvals`, or `superadmin` | Stream volunteer's private valid ID image (30-day admin window; superadmin anytime) — logs `volunteer_id_viewed` with IP |
+| GET | `/api/volunteers/{id}/selfie` | Admin with `volunteer_approvals`, or `superadmin` | Stream volunteer's private selfie photo for side-by-side ID comparison (30-day admin window; superadmin anytime) — logs `volunteer_selfie_viewed` with IP |
 | POST | `/api/volunteers/{id}/approve` | Admin with `volunteer_approvals`, or `superadmin` | Approve a pending volunteer — logs action with IP |
 | POST | `/api/volunteers/{id}/reject` | Admin with `volunteer_approvals`, or `superadmin` | Reject a pending volunteer (reason optional) — logs action with IP |
 | POST | `/api/volunteers/{id}/archive` | Admin with `volunteer_approvals`, or `superadmin` | Archive a volunteer account and revoke active tokens — logs action with IP |

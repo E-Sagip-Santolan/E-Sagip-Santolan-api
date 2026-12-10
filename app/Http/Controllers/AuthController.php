@@ -94,9 +94,29 @@ class AuthController extends Controller
         $idDocumentMime = $idFile->getMimeType() ?: 'image/jpeg';
         $idDocumentSize = (int) $idFile->getSize();
 
+        $selfieFile = $request->file('selfie');
+        $selfieData = $selfieFile ? VolunteerProfile::encryptDocumentBinary($selfieFile->get()) : null;
+        $selfieMime = $selfieFile ? ($selfieFile->getMimeType() ?: 'image/jpeg') : null;
+        $selfieSize = $selfieFile ? (int) $selfieFile->getSize() : null;
+        $selfieUploadedAt = $selfieFile ? now() : null;
+
         $nameAttributes = User::resolveNameAttributes($data);
 
-        $user = DB::transaction(function () use ($data, $nameAttributes, $email, $googleId, $authProvider, $emailVerifiedAt, $idDocumentData, $idDocumentMime, $idDocumentSize) {
+        $user = DB::transaction(function () use (
+            $data,
+            $nameAttributes,
+            $email,
+            $googleId,
+            $authProvider,
+            $emailVerifiedAt,
+            $idDocumentData,
+            $idDocumentMime,
+            $idDocumentSize,
+            $selfieData,
+            $selfieMime,
+            $selfieSize,
+            $selfieUploadedAt,
+        ) {
             // Always force volunteer + pending on public sign-up.
             $user = User::create(array_merge($nameAttributes, [
                 'email' => $email,
@@ -121,6 +141,10 @@ class AuthController extends Controller
                 'id_document_mime' => $idDocumentMime,
                 'id_document_size' => $idDocumentSize,
                 'id_document_uploaded_at' => now(),
+                'selfie_data' => $selfieData,
+                'selfie_mime' => $selfieMime,
+                'selfie_size' => $selfieSize,
+                'selfie_uploaded_at' => $selfieUploadedAt,
             ]);
 
             if (! empty($data['skills'])) {
