@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests;
 
+use App\Models\Operation;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -41,6 +42,9 @@ class ListOperationsRequest extends FormRequest
                 'cancelled',
             ])],
             'skill' => ['sometimes', 'integer', 'exists:skills,id'],
+            'hazard_type' => ['sometimes', 'string', Rule::in(Operation::HAZARD_TYPES)],
+            'category' => ['sometimes', 'string', Rule::in(Operation::CATEGORIES)],
+            'zone_code' => ['sometimes', 'string', Rule::in(Operation::validZoneCodes())],
             'search' => ['sometimes', 'string', 'max:255'],
             'archived' => ['sometimes', 'boolean'],
             'page' => ['sometimes', 'integer', 'min:1'],

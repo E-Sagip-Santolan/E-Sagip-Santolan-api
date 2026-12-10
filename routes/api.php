@@ -3,6 +3,7 @@
 use App\Http\Controllers\ActivityLogController;
 use App\Http\Controllers\AdminCommunityController;
 use App\Http\Controllers\AdminController;
+use App\Http\Controllers\AnalyticsController;
 use App\Http\Controllers\AttendanceAdminController;
 use App\Http\Controllers\AttendanceController;
 use App\Http\Controllers\AuthController;
@@ -19,6 +20,7 @@ use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\ReportController;
 use App\Http\Controllers\SkillController;
 use App\Http\Controllers\VolunteerController;
+use App\Http\Controllers\ZoneController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/health', HealthController::class);
@@ -27,6 +29,9 @@ Route::post('/internal/purge-expired-data', [InternalCronController::class, 'pur
     ->middleware('throttle:internal-cron');
 
 Route::get('/skills', [SkillController::class, 'index'])
+    ->middleware('throttle:api');
+
+Route::get('/zones', [ZoneController::class, 'index'])
     ->middleware('throttle:api');
 
 Route::post('/register', [AuthController::class, 'register'])
@@ -69,6 +74,7 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
     Route::middleware('role:admin,superadmin')->get('/admin/dashboard', [DashboardController::class, 'index']);
 
     Route::middleware('permission:reports_exports')->group(function () {
+        Route::get('/admin/analytics/readiness', [AnalyticsController::class, 'adminReadiness']);
         Route::get('/admin/reports/operations', [ReportController::class, 'operations']);
         Route::get('/admin/reports/roster.csv', [ReportController::class, 'rosterCsv']);
         Route::get('/admin/reports/operations.csv', [ReportController::class, 'operationsCsv']);
@@ -142,6 +148,7 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
     });
 
     Route::middleware('approved_volunteer')->group(function () {
+        Route::get('/volunteer/readiness-summary', [AnalyticsController::class, 'volunteerSummary']);
         Route::get('/community', [CommunityController::class, 'index']);
         Route::get('/evacuation-centers', [CommunityController::class, 'evacuationCenters']);
         Route::get('/emergency-contacts', [CommunityController::class, 'emergencyContacts']);

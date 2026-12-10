@@ -19,10 +19,54 @@ class Operation extends Model
 
     public const DISPLAY_ONGOING = 'ongoing';
 
+    public const HAZARD_FLOOD = 'flood';
+
+    public const HAZARD_FIRE = 'fire';
+
+    public const HAZARD_TYPES = [
+        self::HAZARD_FLOOD,
+        self::HAZARD_FIRE,
+    ];
+
+    public const CATEGORY_POST_FLOOD_DEBRIS = 'post_flood_debris';
+
+    public const CATEGORY_POST_FLOOD_DRAINAGE = 'post_flood_drainage';
+
+    public const CATEGORY_RELIEF_DISTRIBUTION = 'relief_distribution';
+
+    public const CATEGORY_EVACUATION_SUPPORT = 'evacuation_support';
+
+    public const CATEGORY_POST_FIRE_CLEANUP = 'post_fire_cleanup';
+
+    public const CATEGORIES_BY_HAZARD = [
+        self::HAZARD_FLOOD => [
+            self::CATEGORY_POST_FLOOD_DEBRIS,
+            self::CATEGORY_POST_FLOOD_DRAINAGE,
+            self::CATEGORY_RELIEF_DISTRIBUTION,
+            self::CATEGORY_EVACUATION_SUPPORT,
+        ],
+        self::HAZARD_FIRE => [
+            self::CATEGORY_POST_FIRE_CLEANUP,
+            self::CATEGORY_RELIEF_DISTRIBUTION,
+            self::CATEGORY_EVACUATION_SUPPORT,
+        ],
+    ];
+
+    public const CATEGORIES = [
+        self::CATEGORY_POST_FLOOD_DEBRIS,
+        self::CATEGORY_POST_FLOOD_DRAINAGE,
+        self::CATEGORY_RELIEF_DISTRIBUTION,
+        self::CATEGORY_EVACUATION_SUPPORT,
+        self::CATEGORY_POST_FIRE_CLEANUP,
+    ];
+
     protected $fillable = [
         'title',
         'description',
         'location',
+        'hazard_type',
+        'category',
+        'zone_code',
         'starts_at',
         'ends_at',
         'volunteer_slots',
@@ -123,5 +167,47 @@ class Operation extends Model
         $this->safety_reminder_version = $matches[1].'.'.((int) $matches[2] + 1);
 
         return $this->safety_reminder_version;
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    public static function allowedCategoriesForHazard(string $hazardType): array
+    {
+        return self::CATEGORIES_BY_HAZARD[$hazardType] ?? [];
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    public static function validZoneCodes(): array
+    {
+        return array_values(array_map(
+            static fn (array $zone): string => (string) $zone['code'],
+            (array) config('zones.santolan', []),
+        ));
+    }
+
+    /**
+     * @return array{code: string, name: string, latitude: float, longitude: float}|null
+     */
+    public function zone(): ?array
+    {
+        if ($this->zone_code === null) {
+            return null;
+        }
+
+        foreach ((array) config('zones.santolan', []) as $zone) {
+            if (($zone['code'] ?? null) === $this->zone_code) {
+                return [
+                    'code' => (string) $zone['code'],
+                    'name' => (string) $zone['name'],
+                    'latitude' => (float) $zone['latitude'],
+                    'longitude' => (float) $zone['longitude'],
+                ];
+            }
+        }
+
+        return null;
     }
 }
