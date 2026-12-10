@@ -94,6 +94,9 @@ Table operations {
   title varchar [not null]
   description text
   location varchar [not null]
+  hazard_type varchar(32) [not null, default: 'flood', note: 'flood or fire']
+  category varchar(64) [not null, default: 'post_flood_debris']
+  zone_code varchar(64)
   starts_at timestamp [not null]
   ends_at timestamp [not null]
   volunteer_slots int [not null]
@@ -107,6 +110,9 @@ Table operations {
   created_at timestamp
   updated_at timestamp
   indexes {
+    hazard_type
+    category
+    zone_code
     archived_at
     (archived_at, status, starts_at)
     (archived_at, id)

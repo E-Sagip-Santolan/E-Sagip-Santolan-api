@@ -146,6 +146,7 @@ Every endpoint below can return `429`. Every protected endpoint can return `401`
 | GET | `/api/health` | Public | API health check |
 | POST | `/api/internal/purge-expired-data` | Cron (`X-Cron-Secret`) | Run daily RA 10173 retention purge (`esagip:purge-expired-data`) |
 | GET | `/api/skills` | Public | List available skills (used on registration and profile) |
+| GET | `/api/zones` | Public | List predefined Barangay Santolan zones with static map coordinates |
 | POST | `/api/register` | Public | Volunteer sign-up (starts as `pending`) |
 | POST | `/api/register/check-email` | Public | Check if an email is available before finishing registration (rate-limited) |
 | POST | `/api/login` | Public | Volunteer login (mobile) — logs sign-in with IP |
@@ -281,6 +282,30 @@ Success (200):
   "data": [
     { "id": 1, "name": "First Aid", "category": "Medical" },
     { "id": 2, "name": "Cooking", "category": "Relief Operations" }
+  ],
+  "message": "OK"
+}
+```
+
+Errors: `429`.
+
+---
+
+### GET /api/zones
+
+Who: public (returns predefined Barangay Santolan zones/sitios with static map coordinates for dropdowns and community mapping; no GPS tracking). Not paginated.
+
+Success (200):
+
+```json
+{
+  "data": [
+    {
+      "code": "ilaya",
+      "name": "Ilaya / Barangay Proper",
+      "latitude": 14.6143,
+      "longitude": 121.0897
+    }
   ],
   "message": "OK"
 }
@@ -1346,6 +1371,9 @@ Query parameters (all optional):
 |---|---|---|
 | `status` | `ongoing` | Filter by `display_status`: `scheduled`, `ongoing`, `completed`, or `cancelled`. |
 | `skill` | `1` | Filter by required skill ID. |
+| `hazard_type` | `flood` | Filter by hazard type (`flood` or `fire`). |
+| `category` | `post_flood_drainage` | Filter by post-disaster category (`post_flood_debris`, `post_flood_drainage`, `relief_distribution`, `evacuation_support`, or `post_fire_cleanup`). |
+| `zone_code` | `tawiran` | Filter by Barangay Santolan zone code from `GET /api/zones`. |
 | `search` | `relief` | Case-insensitive match against title, description, location, and required-skill names. |
 | `archived` | `true` | Admin-only boolean (`true`/`false`, default `false`). When `true`, lists archived operations newest `archived_at` first. Passing `archived=true` as a volunteer returns `403`. |
 | `page` | `1` | Page number (default `1`). |
@@ -1389,6 +1417,15 @@ Success (200): Operation object as above, plus the safety reminder fields:
     "title": "Community Relief Distribution",
     "description": "Distribute relief packs to residents.",
     "location": "Santolan Multi-Purpose Hall",
+    "hazard_type": "flood",
+    "category": "relief_distribution",
+    "zone_code": "santolan_covered_court",
+    "zone": {
+      "code": "santolan_covered_court",
+      "name": "Santolan Covered Court",
+      "latitude": 14.6141,
+      "longitude": 121.0901
+    },
     "starts_at": "2026-12-10T08:00:00+08:00",
     "ends_at": "2026-12-10T16:00:00+08:00",
     "volunteer_slots": 10,
@@ -1468,6 +1505,9 @@ Request:
   "title": "Community Relief Distribution",
   "description": "Distribute relief packs to residents.",
   "location": "Santolan Multi-Purpose Hall",
+  "hazard_type": "flood",
+  "category": "relief_distribution",
+  "zone_code": "santolan_covered_court",
   "starts_at": "2026-12-10T08:00:00+08:00",
   "ends_at": "2026-12-10T16:00:00+08:00",
   "volunteer_slots": 10,
@@ -1476,7 +1516,7 @@ Request:
 }
 ```
 
-`starts_at` must be in the future; `ends_at` must be later than `starts_at`; `volunteer_slots` must be between `1` and `1000`; every skill ID must exist. New reminders start at version `1.0`.
+`hazard_type` (`flood` or `fire`, default `flood`) and dependent `category` (`post_flood_debris`, `post_flood_drainage`, `relief_distribution`, `evacuation_support` for `flood`; `post_fire_cleanup`, `relief_distribution`, `evacuation_support` for `fire`) are validated together. `zone_code` is optional and must match a code from `GET /api/zones`. `starts_at` must be in the future; `ends_at` must be later than `starts_at`; `volunteer_slots` must be between `1` and `1000`; every skill ID must exist. New reminders start at version `1.0`.
 
 Success (201): same response shape as `GET /api/operations/{id}`, with the created operation and `"message": "Operation created."`
 

@@ -56,10 +56,18 @@ class OperationController extends Controller
         }
 
         $operation = DB::transaction(function () use ($data, $request, $user): Operation {
+            $hazardType = $data['hazard_type'] ?? Operation::HAZARD_FLOOD;
+            $defaultCategory = $hazardType === Operation::HAZARD_FIRE
+                ? Operation::CATEGORY_POST_FIRE_CLEANUP
+                : Operation::CATEGORY_POST_FLOOD_DEBRIS;
+
             $operation = Operation::create([
                 'title' => $data['title'],
                 'description' => $data['description'] ?? null,
                 'location' => $data['location'],
+                'hazard_type' => $hazardType,
+                'category' => $data['category'] ?? $defaultCategory,
+                'zone_code' => $data['zone_code'] ?? null,
                 'starts_at' => Carbon::parse($data['starts_at'])->utc(),
                 'ends_at' => Carbon::parse($data['ends_at'])->utc(),
                 'volunteer_slots' => $data['volunteer_slots'],
@@ -147,6 +155,14 @@ class OperationController extends Controller
             if (isset($data['status']) && $operation->status !== Operation::STATUS_CANCELLED) {
                 throw ValidationException::withMessages([
                     'status' => ['Only cancelled operations can be returned to scheduled status.'],
+                ]);
+            }
+
+            $effectiveHazardType = $data['hazard_type'] ?? $operation->hazard_type;
+            $effectiveCategory = $data['category'] ?? $operation->category;
+            if (! in_array($effectiveCategory, Operation::allowedCategoriesForHazard($effectiveHazardType), true)) {
+                throw ValidationException::withMessages([
+                    'category' => ['The selected category is invalid for the operation hazard type.'],
                 ]);
             }
 
@@ -379,6 +395,18 @@ class OperationController extends Controller
 
         if (isset($filters['skill'])) {
             $query->whereHas('skills', fn (Builder $skills) => $skills->where('skills.id', $filters['skill']));
+        }
+
+        if (isset($filters['hazard_type'])) {
+            $query->where('operations.hazard_type', $filters['hazard_type']);
+        }
+
+        if (isset($filters['category'])) {
+            $query->where('operations.category', $filters['category']);
+        }
+
+        if (isset($filters['zone_code'])) {
+            $query->where('operations.zone_code', $filters['zone_code']);
         }
 
         if (isset($filters['search'])) {

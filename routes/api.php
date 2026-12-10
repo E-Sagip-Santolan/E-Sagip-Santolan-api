@@ -19,6 +19,7 @@ use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\ReportController;
 use App\Http\Controllers\SkillController;
 use App\Http\Controllers\VolunteerController;
+use App\Http\Controllers\ZoneController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/health', HealthController::class);
@@ -27,6 +28,9 @@ Route::post('/internal/purge-expired-data', [InternalCronController::class, 'pur
     ->middleware('throttle:internal-cron');
 
 Route::get('/skills', [SkillController::class, 'index'])
+    ->middleware('throttle:api');
+
+Route::get('/zones', [ZoneController::class, 'index'])
     ->middleware('throttle:api');
 
 Route::post('/register', [AuthController::class, 'register'])
