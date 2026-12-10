@@ -407,6 +407,22 @@ class VolunteerController extends Controller
             return response()->json(['message' => 'Not found.'], 404);
         }
 
+        // Regular admins lose ID image access 30 days after approval/rejection; only Superadmin retains access.
+        $caller = $request->user();
+        if ($caller instanceof User && $caller->role === User::ROLE_ADMIN) {
+            $decisionAt = match ($volunteer->status) {
+                User::STATUS_APPROVED => $volunteer->approved_at ?? $volunteer->updated_at,
+                User::STATUS_REJECTED => $volunteer->updated_at,
+                default => null,
+            };
+
+            if ($decisionAt !== null && $decisionAt->lte(now()->subDays(30))) {
+                return response()->json([
+                    'message' => 'This ID document is past the 30-day administrative review window; only the Superadmin can view archived ID records.',
+                ], 403);
+            }
+        }
+
         ActivityLogger::log(
             $request->user(),
             'volunteer_id_viewed',

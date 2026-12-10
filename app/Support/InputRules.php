@@ -27,6 +27,39 @@ class InputRules
     }
 
     /**
+     * Validation rules for individual structured name parts (first, middle, last).
+     *
+     * @return array<int, string>
+     */
+    public static function personNamePart(bool $required = true, int $max = 80): array
+    {
+        return [
+            $required ? 'required' : 'sometimes',
+            'nullable',
+            'string',
+            'min:1',
+            "max:{$max}",
+            'regex:'.self::NAME_REGEX,
+        ];
+    }
+
+    /**
+     * Validation rules for optional name extension (e.g., Jr., Sr., III).
+     *
+     * @return array<int, string>
+     */
+    public static function nameExtension(): array
+    {
+        return [
+            'sometimes',
+            'nullable',
+            'string',
+            'max:20',
+            'regex:/^[\pL0-9\s\.\-]+$/u',
+        ];
+    }
+
+    /**
      * Validation rules for normalized phone numbers (E.164 or PH mobile/landline digits only).
      *
      * @return array<int, string>

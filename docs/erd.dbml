@@ -1,12 +1,17 @@
 Table users {
   id bigint [pk, increment]
   name varchar [not null]
+  last_name varchar(80)
+  first_name varchar(80)
+  middle_name varchar(80)
+  name_extension varchar(20)
   email varchar [unique, not null]
   email_verified_at timestamp
   google_id varchar [unique]
   auth_provider varchar(32) [not null, default: 'local']
   password varchar [not null]
   role varchar [not null, default: 'volunteer', note: 'volunteer, admin or superadmin']
+  rbac_preset varchar(40)
   status varchar [not null, default: 'pending', note: 'pending, approved or rejected']
   rejection_reason varchar
   approved_by bigint [ref: > users.id]

@@ -58,8 +58,8 @@ class DataRetentionPurgeCommandTest extends TestCase
         ]);
 
         $this->artisan('esagip:purge-expired-data', ['--dry-run' => true])
-            ->expectsOutputToContain('[DRY RUN] Expired valid IDs purged (>30 days): 1')
-            ->expectsOutputToContain('[DRY RUN] Soft-deleted volunteers anonymized (>60 days): 1')
+            ->expectsOutputToContain('[DRY RUN] Expired valid IDs purged (>30 days): 0')
+            ->expectsOutputToContain('[DRY RUN] Soft-deleted volunteers archived (>60 days): 1')
             ->expectsOutputToContain('[DRY RUN] Inactive volunteers archived (>12 months): 1')
             ->expectsOutputToContain('[DRY RUN] Completed/cancelled operations archived (>90 days): 1')
             ->expectsOutputToContain('[DRY RUN] Activity logs deleted (>2 years): 1')
@@ -196,30 +196,30 @@ class DataRetentionPurgeCommandTest extends TestCase
             'created_at' => now()->subYear(),
         ]);
 
-        // Sleeping volunteers created above have approved_at = null and updated_at = now(), so only approvedOld + rejectedOld clear IDs.
         $this->artisan('esagip:purge-expired-data')
-            ->expectsOutputToContain('Expired valid IDs purged (>30 days): 2')
-            ->expectsOutputToContain('Soft-deleted volunteers anonymized (>60 days): 1')
+            ->expectsOutputToContain('Expired valid IDs purged (>30 days): 0')
+            ->expectsOutputToContain('Soft-deleted volunteers archived (>60 days): 1')
             ->expectsOutputToContain('Inactive volunteers archived (>12 months): 2')
             ->expectsOutputToContain('Completed/cancelled operations archived (>90 days): 3')
             ->expectsOutputToContain('Activity logs deleted (>2 years): 1')
             ->assertSuccessful();
 
-        // Verify Rule 1
-        $this->assertNull($approvedOld->fresh()->volunteerProfile->id_document_data);
-        $this->assertNull($approvedOld->fresh()->volunteerProfile->id_document_mime);
-        $this->assertNull($rejectedOld->fresh()->volunteerProfile->id_document_data);
+        // Verify Rule 1: Archive-only policy retains encrypted IDs.
+        $this->assertNotNull($approvedOld->fresh()->volunteerProfile->id_document_data);
+        $this->assertNotNull($rejectedOld->fresh()->volunteerProfile->id_document_data);
         $this->assertNotNull($pendingOld->fresh()->volunteerProfile->id_document_data);
         $this->assertNotNull($approvedRecent->fresh()->volunteerProfile->id_document_data);
 
-        // Verify Rule 2
+        // Verify Rule 2: Soft-deleted volunteers (>60 days) are archived, never anonymized/wiped.
         $freshExpired = $deletedExpired->fresh();
-        $this->assertNotNull($freshExpired->anonymized_at);
-        $this->assertSame("Deleted Volunteer #{$deletedExpired->id}", $freshExpired->name);
-        $this->assertNull($freshExpired->volunteerProfile);
-        $this->assertCount(0, $freshExpired->skills);
+        $this->assertNull($freshExpired->anonymized_at);
+        $this->assertNotNull($freshExpired->archived_at);
+        $this->assertSame('deactivated_60d', $freshExpired->archive_reason);
+        $this->assertSame('Purge Candidate', $freshExpired->name);
+        $this->assertNotNull($freshExpired->volunteerProfile);
+        $this->assertCount(1, $freshExpired->skills);
         $this->assertDatabaseHas('attendance', ['id' => $attendance->id]);
-        $this->assertNull($deletedWithinWindow->fresh()->anonymized_at);
+        $this->assertNull($deletedWithinWindow->fresh()->archived_at);
         $this->assertSame('deleted_existing@anon.esagip.local', $alreadyAnonymized->fresh()->email);
 
         // Verify Rule 3
@@ -250,14 +250,14 @@ class DataRetentionPurgeCommandTest extends TestCase
         $this->assertNull($summaryLog->user_id);
         $this->assertNull($summaryLog->ip_address);
         $this->assertSame('System', $summaryLog->module);
-        $this->assertStringContainsString('id_documents=2', (string) $summaryLog->details);
+        $this->assertStringContainsString('id_documents=0', (string) $summaryLog->details);
         $this->assertStringNotContainsString('purge.candidate@example.com', (string) $summaryLog->details);
         $this->assertStringNotContainsString('Purge Candidate', (string) $summaryLog->details);
 
         // Second run is idempotent with 0 records touched.
         $this->artisan('esagip:purge-expired-data')
             ->expectsOutputToContain('Expired valid IDs purged (>30 days): 0')
-            ->expectsOutputToContain('Soft-deleted volunteers anonymized (>60 days): 0')
+            ->expectsOutputToContain('Soft-deleted volunteers archived (>60 days): 0')
             ->expectsOutputToContain('Inactive volunteers archived (>12 months): 0')
             ->expectsOutputToContain('Completed/cancelled operations archived (>90 days): 0')
             ->expectsOutputToContain('Activity logs deleted (>2 years): 0')

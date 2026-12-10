@@ -2,10 +2,13 @@
 
 namespace Tests\Feature;
 
+use App\Mail\AdminAccountCreatedMail;
 use App\Models\AdminPermission;
+use App\Models\EmailVerificationCode;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Mail;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
@@ -247,5 +250,59 @@ class AdminManagementTest extends TestCase
         $superadmin->refresh();
         $this->assertTrue($superadmin->is_active);
         $this->assertSame(User::ROLE_SUPERADMIN, $superadmin->role);
+    }
+
+    public function test_superadmin_can_create_admin_with_structured_name_fixed_preset_and_auto_password_emailed(): void
+    {
+        Mail::fake();
+        $superadmin = $this->createSuperadmin();
+        Sanctum::actingAs($superadmin);
+
+        // Fixed preset rejects mismatched manual permissions with 422.
+        $this->postJson('/api/admins', [
+            'first_name' => 'Elena',
+            'last_name' => 'Cruz',
+            'email' => 'elena@example.com',
+            'role' => User::ROLE_ADMIN,
+            'rbac_preset' => AdminPermission::PRESET_CONTENT_OFFICER,
+            'permissions' => [AdminPermission::VOLUNTEER_APPROVALS],
+        ])->assertStatus(422)->assertJsonValidationErrors(['permissions']);
+
+        $response = $this->postJson('/api/admins', [
+            'first_name' => 'Elena',
+            'middle_name' => 'Santos',
+            'last_name' => 'Cruz',
+            'name_extension' => 'Jr.',
+            'email' => 'elena@example.com',
+            'role' => User::ROLE_ADMIN,
+            'rbac_preset' => AdminPermission::PRESET_CONTENT_OFFICER,
+        ]);
+
+        $response->assertCreated()
+            ->assertJsonPath('data.name', 'Elena Santos Cruz Jr.')
+            ->assertJsonPath('data.first_name', 'Elena')
+            ->assertJsonPath('data.middle_name', 'Santos')
+            ->assertJsonPath('data.last_name', 'Cruz')
+            ->assertJsonPath('data.name_extension', 'Jr.')
+            ->assertJsonPath('data.rbac_preset', AdminPermission::PRESET_CONTENT_OFFICER)
+            ->assertJsonPath('data.must_change_password', true)
+            ->assertJsonPath('data.permissions', [AdminPermission::COMMUNITY_PUBLISHING]);
+
+        Mail::assertSent(AdminAccountCreatedMail::class, function (AdminAccountCreatedMail $mail): bool {
+            return $mail->hasTo('elena@example.com')
+                && strlen($mail->temporaryPassword) >= 12;
+        });
+
+        // Newly provisioned admin with must_change_password = true can still verify email via 6-digit OTP.
+        $created = User::where('email', 'elena@example.com')->firstOrFail();
+        Sanctum::actingAs($created);
+
+        $this->postJson('/api/me/email-verification/send')->assertOk();
+        $codeRow = EmailVerificationCode::where('user_id', $created->id)->latest('id')->firstOrFail();
+        $codeRow->forceFill(['code_hash' => Hash::make('123456')])->save();
+
+        $this->postJson('/api/me/email-verification/verify', ['code' => '123456'])
+            ->assertOk();
+        $this->assertNotNull($created->fresh()->email_verified_at);
     }
 }

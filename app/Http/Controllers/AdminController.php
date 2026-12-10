@@ -5,12 +5,18 @@ namespace App\Http\Controllers;
 use App\Http\Requests\StoreAdminRequest;
 use App\Http\Requests\UpdateAdminRequest;
 use App\Http\Resources\AdminResource;
+use App\Mail\AdminAccountCreatedMail;
+use App\Models\AdminPermission;
 use App\Models\User;
 use App\Services\ActivityLogger;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Str;
+use Throwable;
 
 class AdminController extends Controller
 {
@@ -50,22 +56,31 @@ class AdminController extends Controller
     public function store(StoreAdminRequest $request): JsonResponse
     {
         $data = $request->validated();
+        $plainPassword = is_string($data['password'] ?? null) && $data['password'] !== ''
+            ? $data['password']
+            : Str::password(12);
+        $nameAttributes = User::resolveNameAttributes($data);
+        $preset = $data['rbac_preset'] ?? null;
 
-        $admin = DB::transaction(function () use ($request, $data) {
-            $admin = User::create([
-                'name' => trim($data['name']),
+        $resolvedPermissions = $data['role'] === User::ROLE_ADMIN
+            ? $this->resolvePresetPermissions($preset, $data['permissions'] ?? [])
+            : [];
+
+        $admin = DB::transaction(function () use ($request, $data, $plainPassword, $nameAttributes, $preset, $resolvedPermissions) {
+            $admin = User::create(array_merge($nameAttributes, [
                 'email' => strtolower(trim($data['email'])),
-                'password' => $data['password'],
+                'password' => $plainPassword,
                 'role' => $data['role'],
+                'rbac_preset' => $data['role'] === User::ROLE_ADMIN ? ($preset ?: AdminPermission::PRESET_CUSTOM) : null,
                 'status' => User::STATUS_APPROVED,
                 'approved_by' => $request->user()->id,
                 'approved_at' => now(),
                 'is_active' => true,
                 'must_change_password' => true,
-            ]);
+            ]));
 
-            if ($admin->isAdmin() && ! empty($data['permissions'])) {
-                $this->syncPermissions($admin, $data['permissions']);
+            if ($admin->isAdmin() && $resolvedPermissions !== []) {
+                $this->syncPermissions($admin, $resolvedPermissions);
             }
 
             ActivityLogger::log(
@@ -77,6 +92,15 @@ class AdminController extends Controller
 
             return $admin;
         });
+
+        try {
+            Mail::to($admin->email)->send(new AdminAccountCreatedMail($admin, $plainPassword));
+        } catch (Throwable $e) {
+            Log::warning('Admin onboarding email failed to send.', [
+                'admin_id' => $admin->id,
+                'exception' => $e::class,
+            ]);
+        }
 
         $admin->load('adminPermissions');
 
@@ -122,10 +146,17 @@ class AdminController extends Controller
         // Require Superadmin password re-confirmation when changing role or effective permissions.
         $roleChanged = array_key_exists('role', $data) && $data['role'] !== $admin->role;
         $nextRole = $data['role'] ?? $admin->role;
+        $hasPresetUpdate = array_key_exists('rbac_preset', $data) && is_string($data['rbac_preset']) && $data['rbac_preset'] !== '';
+        $nextPreset = $hasPresetUpdate ? $data['rbac_preset'] : $admin->rbac_preset;
+        $hasEffectivePermissionUpdate = array_key_exists('permissions', $data)
+            || ($hasPresetUpdate && $data['rbac_preset'] !== AdminPermission::PRESET_CUSTOM);
+        $resolvedNextPermissions = $nextRole === User::ROLE_ADMIN && $hasEffectivePermissionUpdate
+            ? $this->resolvePresetPermissions($nextPreset, $data['permissions'] ?? $admin->permissionNames())
+            : null;
         $permissionsChanged = false;
 
-        if ($nextRole === User::ROLE_ADMIN && array_key_exists('permissions', $data)) {
-            $nextPermissions = array_values(array_unique($data['permissions']));
+        if ($resolvedNextPermissions !== null) {
+            $nextPermissions = $resolvedNextPermissions;
             sort($nextPermissions);
             $permissionsChanged = $nextPermissions !== $admin->permissionNames();
         }
@@ -152,15 +183,19 @@ class AdminController extends Controller
             }
         }
 
-        DB::transaction(function () use ($request, $admin, $data) {
-            $updates = [];
-
-            if (array_key_exists('name', $data)) {
-                $updates['name'] = trim($data['name']);
-            }
+        DB::transaction(function () use ($request, $admin, $data, $hasPresetUpdate, $nextPreset, $resolvedNextPermissions) {
+            $updates = User::resolveNameAttributes($data, $admin);
+            $nameUpdated = $updates !== [];
 
             if (array_key_exists('role', $data)) {
                 $updates['role'] = $data['role'];
+                if ($data['role'] === User::ROLE_SUPERADMIN) {
+                    $updates['rbac_preset'] = null;
+                }
+            }
+
+            if ($hasPresetUpdate && ($data['role'] ?? $admin->role) === User::ROLE_ADMIN) {
+                $updates['rbac_preset'] = $nextPreset;
             }
 
             if (array_key_exists('is_active', $data)) {
@@ -178,13 +213,13 @@ class AdminController extends Controller
 
             if ($admin->isSuperadmin()) {
                 $admin->adminPermissions()->delete();
-            } elseif (array_key_exists('permissions', $data)) {
-                $this->syncPermissions($admin, $data['permissions']);
+            } elseif ($resolvedNextPermissions !== null) {
+                $this->syncPermissions($admin, $resolvedNextPermissions);
             }
 
             $changes = [];
 
-            if (array_key_exists('permissions', $data) && $admin->isAdmin()) {
+            if ($resolvedNextPermissions !== null && $admin->isAdmin()) {
                 $changes[] = 'permissions updated';
             }
 
@@ -192,7 +227,7 @@ class AdminController extends Controller
                 $changes[] = (bool) $data['is_active'] ? 'reactivated' : 'deactivated';
             }
 
-            if (array_key_exists('name', $data)) {
+            if ($nameUpdated) {
                 $changes[] = 'name updated';
             }
 
@@ -234,5 +269,20 @@ class AdminController extends Controller
                 array_map(fn (string $permission) => ['permission' => $permission], $unique)
             );
         }
+    }
+
+    /**
+     * Resolve effective permissions from an RBAC preset (fixed unless preset is "custom").
+     *
+     * @param  array<int, string>  $submittedPermissions
+     * @return array<int, string>
+     */
+    private function resolvePresetPermissions(?string $preset, array $submittedPermissions): array
+    {
+        if (is_string($preset) && $preset !== '' && $preset !== AdminPermission::PRESET_CUSTOM) {
+            return AdminPermission::PRESETS[$preset] ?? [];
+        }
+
+        return array_values(array_unique($submittedPermissions));
     }
 }

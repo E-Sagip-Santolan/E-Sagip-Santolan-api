@@ -38,6 +38,10 @@ class UpdateProfileRequest extends FormRequest
     {
         return [
             'name' => InputRules::personName(required: false),
+            'first_name' => InputRules::personNamePart(required: false),
+            'last_name' => InputRules::personNamePart(required: false),
+            'middle_name' => InputRules::personNamePart(required: false),
+            'name_extension' => InputRules::nameExtension(),
             'contact_number' => InputRules::phone(required: false),
             'address_area' => ['sometimes', 'string', 'max:255'],
             'availability' => ['sometimes', 'string', Rule::in(VolunteerProfile::AVAILABILITIES)],

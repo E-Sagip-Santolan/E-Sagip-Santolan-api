@@ -59,7 +59,14 @@ class RegisterRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'name' => InputRules::personName(required: true),
+            'name' => array_merge(
+                ['required_without_all:first_name,last_name'],
+                array_slice(InputRules::personName(required: false), 1),
+            ),
+            'first_name' => InputRules::personNamePart(required: false),
+            'last_name' => InputRules::personNamePart(required: false),
+            'middle_name' => InputRules::personNamePart(required: false),
+            'name_extension' => InputRules::nameExtension(),
             'email' => ['required', 'string', 'email', 'max:255', 'unique:users,email'],
             'password' => ['required', 'confirmed', Password::defaults()],
             'contact_number' => InputRules::phone(required: true),
@@ -84,6 +91,13 @@ class RegisterRequest extends FormRequest
     public function withValidator(Validator $validator): void
     {
         $validator->after(function (Validator $validator): void {
+            if ($this->filled('first_name') && ! $this->filled('last_name')) {
+                $validator->errors()->add('last_name', 'Last name is required when first name is provided.');
+            }
+            if ($this->filled('last_name') && ! $this->filled('first_name')) {
+                $validator->errors()->add('first_name', 'First name is required when last name is provided.');
+            }
+
             if ($validator->errors()->has('password')) {
                 return;
             }

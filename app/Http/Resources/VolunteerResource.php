@@ -17,6 +17,10 @@ class VolunteerResource extends JsonResource
         return [
             'id' => $this->id,
             'name' => $this->name,
+            'last_name' => $this->last_name,
+            'first_name' => $this->first_name,
+            'middle_name' => $this->middle_name,
+            'name_extension' => $this->name_extension,
             'email' => $this->email,
             'contact_number' => $this->volunteerProfile?->contact_number,
             'address_area' => $this->volunteerProfile?->address_area,

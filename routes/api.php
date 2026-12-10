@@ -60,13 +60,13 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
     Route::post('/logout-all', [AuthController::class, 'logoutAll']);
     Route::get('/me', [ProfileController::class, 'show']);
     Route::post('/me/change-password', [ProfileController::class, 'changePassword']);
+    Route::post('/me/email-verification/send', [EmailVerificationController::class, 'send'])
+        ->middleware('throttle:email-verification-send');
+    Route::post('/me/email-verification/verify', [EmailVerificationController::class, 'verify'])
+        ->middleware('throttle:email-verification-verify');
 
     Route::middleware('password_changed')->group(function () {
         Route::put('/me', [ProfileController::class, 'update']);
-        Route::post('/me/email-verification/send', [EmailVerificationController::class, 'send'])
-            ->middleware('throttle:email-verification-send');
-        Route::post('/me/email-verification/verify', [EmailVerificationController::class, 'verify'])
-            ->middleware('throttle:email-verification-verify');
         Route::post('/me/google/link', [GoogleAuthController::class, 'link']);
         Route::post('/me/resubmit', [ProfileController::class, 'resubmit']);
         Route::post('/me/deactivate', [ProfileController::class, 'deactivate']);

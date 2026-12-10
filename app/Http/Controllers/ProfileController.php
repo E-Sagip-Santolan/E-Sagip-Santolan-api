@@ -41,8 +41,9 @@ class ProfileController extends Controller
         $data = $request->validated();
 
         DB::transaction(function () use ($user, $data) {
-            if (array_key_exists('name', $data)) {
-                $user->update(['name' => trim($data['name'])]);
+            $nameUpdates = User::resolveNameAttributes($data, $user);
+            if ($nameUpdates !== []) {
+                $user->update($nameUpdates);
             }
 
             if ($user->isVolunteer() && $user->volunteerProfile) {
@@ -102,15 +103,11 @@ class ProfileController extends Controller
                 ], 409);
             }
 
-            $userUpdates = [
+            $userUpdates = array_merge([
                 'status' => User::STATUS_PENDING,
                 'rejection_reason' => null,
                 'approved_at' => null,
-            ];
-
-            if (array_key_exists('name', $data)) {
-                $userUpdates['name'] = trim($data['name']);
-            }
+            ], User::resolveNameAttributes($data, $user));
 
             $user->update($userUpdates);
 

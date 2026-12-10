@@ -17,12 +17,17 @@ use Laravel\Sanctum\HasApiTokens;
 
 #[Fillable([
     'name',
+    'last_name',
+    'first_name',
+    'middle_name',
+    'name_extension',
     'email',
     'email_verified_at',
     'google_id',
     'auth_provider',
     'password',
     'role',
+    'rbac_preset',
     'status',
     'rejection_reason',
     'approved_by',
@@ -298,6 +303,70 @@ class User extends Authenticatable
         if ($profile->availability === VolunteerProfile::AVAILABILITY_ON_OPERATION) {
             $profile->forceFill(['availability' => VolunteerProfile::AVAILABILITY_AVAILABLE])->save();
         }
+    }
+
+    /**
+     * Compose display full name from structured name parts.
+     */
+    public static function composeFullName(
+        string $firstName,
+        ?string $middleName,
+        string $lastName,
+        ?string $extension = null,
+    ): string {
+        $parts = array_filter([
+            trim($firstName),
+            $middleName !== null ? trim($middleName) : '',
+            trim($lastName),
+            $extension !== null ? trim($extension) : '',
+        ], static fn (string $part): bool => $part !== '');
+
+        return implode(' ', $parts);
+    }
+
+    /**
+     * Resolve structured name columns and composed display name from validated input.
+     *
+     * @param  array<string, mixed>  $data
+     * @return array<string, ?string>
+     */
+    public static function resolveNameAttributes(array $data, ?self $existing = null): array
+    {
+        $hasStructured = array_key_exists('first_name', $data)
+            || array_key_exists('last_name', $data)
+            || array_key_exists('middle_name', $data)
+            || array_key_exists('name_extension', $data);
+
+        if (! $hasStructured) {
+            if (array_key_exists('name', $data) && is_string($data['name'])) {
+                return ['name' => trim($data['name'])];
+            }
+
+            return [];
+        }
+
+        $firstName = array_key_exists('first_name', $data)
+            ? trim((string) $data['first_name'])
+            : (string) ($existing?->first_name ?? '');
+        $lastName = array_key_exists('last_name', $data)
+            ? trim((string) $data['last_name'])
+            : (string) ($existing?->last_name ?? '');
+        $middleName = array_key_exists('middle_name', $data)
+            ? (trim((string) $data['middle_name']) !== '' ? trim((string) $data['middle_name']) : null)
+            : $existing?->middle_name;
+        $extension = array_key_exists('name_extension', $data)
+            ? (trim((string) $data['name_extension']) !== '' ? trim((string) $data['name_extension']) : null)
+            : $existing?->name_extension;
+
+        $composed = self::composeFullName($firstName, $middleName, $lastName, $extension);
+
+        return array_filter([
+            'first_name' => $firstName !== '' ? $firstName : null,
+            'last_name' => $lastName !== '' ? $lastName : null,
+            'middle_name' => $middleName,
+            'name_extension' => $extension,
+            'name' => $composed !== '' ? $composed : ($existing?->name ?? ''),
+        ], static fn (mixed $v, string $k): bool => in_array($k, ['middle_name', 'name_extension'], true) || $v !== null, ARRAY_FILTER_USE_BOTH);
     }
 
     /**
