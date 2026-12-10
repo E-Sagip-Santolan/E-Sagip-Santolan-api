@@ -193,12 +193,14 @@ Every endpoint below can return `429`. Every protected endpoint can return `401`
 | POST | `/api/operations/{id}/checkin` | Approved active volunteer | Check in using the operation's code |
 | POST | `/api/operations/{id}/checkout` | Approved active volunteer | Check out of an operation |
 | GET | `/api/me/attendance` | Approved active volunteer | View own attendance and confirmed hours |
+| GET | `/api/volunteer/readiness-summary` | Approved active volunteer | Get personal readiness stats and Barangay Santolan Open-Meteo weather outlook |
 | GET | `/api/admin/attendance` | Active admin with `attendance_confirmation`, or `superadmin` | List and filter attendance records |
 | POST | `/api/attendance/{id}/confirm` | Active admin with `attendance_confirmation`, or `superadmin` | Confirm a pending attendance record |
 | POST | `/api/attendance/{id}/reject` | Active admin with `attendance_confirmation`, or `superadmin` | Reject a pending attendance record |
 | POST | `/api/operations/{id}/attendance/manual` | Active admin with `attendance_confirmation`, or `superadmin` | Create or update manual attendance |
 | POST | `/api/operations/{id}/checkin-code/regenerate` | Active admin with `operation_management`, or `superadmin` | Regenerate an operation's check-in code |
 | GET | `/api/admin/dashboard` | Active `admin` or `superadmin` | Get dashboard summary |
+| GET | `/api/admin/analytics/readiness` | Active admin with `reports_exports`, or `superadmin` | Get seasonal trends, readiness counts, skill gaps, zone activity, and Open-Meteo weather outlook |
 | GET | `/api/admin/reports/operations` | Active admin with `reports_exports`, or `superadmin` | View operations report |
 | GET | `/api/admin/reports/roster.csv` | Active admin with `reports_exports`, or `superadmin` | Download volunteer roster CSV — logs export with IP |
 | GET | `/api/admin/reports/operations.csv` | Active admin with `reports_exports`, or `superadmin` | Download operations report CSV — logs export with IP |
@@ -2548,6 +2550,116 @@ Success (200): CSV download named `operations-report.csv`, with the CSV headers
 and UTF-8 BOM described in [CSV exports](#csv-exports). Columns:
 `title,location,starts_at,status,slots,signed_up,confirmed_attendance,fill_rate`.
 `fill_rate` is a percentage formatted as a string such as `80%` in CSV.
+
+Errors: `401`, `403`, `429`.
+
+#### GET /api/admin/analytics/readiness
+
+Who: active admin with `reports_exports`, or `superadmin`. Returns seasonal operation & attendance trends, volunteer readiness counts, skill-gap index, Barangay Santolan zone activity, and cached Open-Meteo weather outlook (for volunteer readiness planning only).
+
+Query parameters (all optional):
+- `months`: integer `3`–`24` (default `12`)
+- `hazard_type`: `flood` or `fire`
+
+Success (200):
+
+```json
+{
+  "data": {
+    "volunteer_readiness": {
+      "available": 24,
+      "on_operation": 4,
+      "unavailable": 2,
+      "total_approved": 30,
+      "readiness_rate_percent": 80.0
+    },
+    "monthly_trends": [
+      {
+        "month": "2026-12",
+        "operations_count": 3,
+        "flood_count": 2,
+        "fire_count": 1,
+        "confirmed_attendances": 18,
+        "total_confirmed_hours": 72.5
+      }
+    ],
+    "skill_gaps": [
+      {
+        "skill_id": 1,
+        "skill_name": "Relief Goods Packing",
+        "category": "Logistics & Relief Operations",
+        "available_volunteers": 8,
+        "upcoming_required_slots": 15,
+        "gap": 7,
+        "status": "shortage"
+      }
+    ],
+    "zone_activity": [
+      {
+        "zone_code": "tawiran",
+        "zone_name": "Sitio Tawiran",
+        "operations_count": 2,
+        "upcoming_operations_count": 1,
+        "confirmed_attendances": 12
+      }
+    ],
+    "seasonal_weather": {
+      "source": "Open-Meteo",
+      "location": "Barangay Santolan, Pasig City",
+      "latitude": 14.6143,
+      "longitude": 121.0897,
+      "readiness_level": "moderate",
+      "current": {
+        "temperature_c": 29.4,
+        "precipitation_mm": 1.2,
+        "weather_code": 61,
+        "condition": "Rain showers"
+      },
+      "daily": [],
+      "fetched_at": "2026-12-11T00:25:00+08:00"
+    },
+    "planning_note": "Weather data is provided strictly for Barangay Santolan volunteer readiness planning, not official PAGASA storm forecasting."
+  },
+  "message": "OK"
+}
+```
+
+Errors: `401`, `403`, `422`, `429`.
+
+#### GET /api/volunteer/readiness-summary
+
+Who: approved active volunteers only. Returns personal readiness stats and cached Open-Meteo weather outlook for Barangay Santolan.
+
+Success (200):
+
+```json
+{
+  "data": {
+    "availability": "available",
+    "skills_count": 3,
+    "completed_operations_count": 2,
+    "confirmed_hours": 8.5,
+    "upcoming_signups_count": 1,
+    "seasonal_weather": {
+      "source": "Open-Meteo",
+      "location": "Barangay Santolan, Pasig City",
+      "latitude": 14.6143,
+      "longitude": 121.0897,
+      "readiness_level": "normal",
+      "current": {
+        "temperature_c": 30.1,
+        "precipitation_mm": 0.0,
+        "weather_code": 1,
+        "condition": "Partly cloudy"
+      },
+      "daily": [],
+      "fetched_at": "2026-12-11T00:25:00+08:00"
+    },
+    "planning_note": "Weather data is provided strictly for Barangay Santolan volunteer readiness planning, not official PAGASA storm forecasting."
+  },
+  "message": "OK"
+}
+```
 
 Errors: `401`, `403`, `429`.
 
