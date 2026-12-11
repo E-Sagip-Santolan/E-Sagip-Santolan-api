@@ -19,6 +19,7 @@ use App\Models\Operation;
 use App\Models\Signup;
 use App\Models\User;
 use App\Services\ActivityLogger;
+use App\Services\OperationInvitationService;
 use App\Services\OperationPaperScanner;
 use Carbon\Carbon;
 use DateTimeInterface;
@@ -46,7 +47,7 @@ class OperationController extends Controller
         ], 200);
     }
 
-    public function store(StoreOperationRequest $request): JsonResponse
+    public function store(StoreOperationRequest $request, OperationInvitationService $invitationService): JsonResponse
     {
         $data = $request->validated();
         $user = $request->user();
@@ -93,10 +94,24 @@ class OperationController extends Controller
             return $operation;
         });
 
-        $operation->load('skills')->loadCount(['activeSignups as signed_up_count']);
+        $operation->load('skills');
+
+        $shouldAutoInvite = array_key_exists('auto_invite', $data)
+            ? (bool) $data['auto_invite']
+            : $operation->skills->isNotEmpty();
+
+        $invitedUserIds = $shouldAutoInvite
+            ? $invitationService->autoInviteTopMatches($operation, $user)
+            : [];
+
+        $operation->loadCount(['activeSignups as signed_up_count']);
 
         return response()->json([
             'data' => new OperationDetailResource($operation),
+            'meta' => [
+                'auto_invited_count' => count($invitedUserIds),
+                'auto_invited_user_ids' => $invitedUserIds,
+            ],
             'message' => 'Operation created.',
         ], 201);
     }

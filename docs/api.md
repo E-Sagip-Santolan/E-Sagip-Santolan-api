@@ -2165,11 +2165,48 @@ Errors: `401`, `403`, `404`, `422`, `429`.
 
 #### GET /api/operations/recommended
 
-Who: approved active volunteers only. Ranks open upcoming scheduled non-archived operations (excluding already-started, full, or already-joined operations) for the caller using the same four-criteria TOPSIS engine. Each item returns the standard `OperationResource` fields merged with `rank`, `match_percent` (`0..100`), `topsis_score` (`0..1`), `criteria_scores`, `skill_gap_warning`, `has_schedule_conflict`, `matched_skill_ids`, `missing_skill_ids`, `distance_km`, and `distances`.
+Who: approved active volunteers only. Ranks open upcoming scheduled non-archived operations (excluding already-started, full, declined, or already-joined operations) for the caller using the same four-criteria TOPSIS engine. Each item returns the standard `OperationResource` fields merged with `rank`, `invitation_status` (`"invited"` or `null`), `match_percent` (`0..100`), `topsis_score` (`0..1`), `criteria_scores`, `skill_gap_warning`, `has_schedule_conflict`, `matched_skill_ids`, `missing_skill_ids`, `distance_km`, and `distances`.
 
 Query parameters (optional): `limit` (`1..50`, default `15`), `hazard_type` (`flood` or `fire`), `category`.
 
 Errors: `401`, `403`, `422`, `429`.
+
+#### POST /api/operations/{id}/invite
+
+Who: admins with `operation_management` (or superadmin). Note: `POST /api/operations` also automatically pre-assigns (`status = "invited"`) and sends in-app notifications (`type = "operation_invitation"`) to top TOPSIS skill-matched available volunteers up to `volunteer_slots` whenever `skills` are specified (unless `"auto_invite": false` is passed), returning `meta.auto_invited_count` and `meta.auto_invited_user_ids`. Use `POST /api/operations/{id}/invite` to manually invite selected recommended volunteers (`{ "user_ids": [42, 45] }`) or trigger auto-matching (`{ "auto": true }`).
+
+Success (200):
+
+```json
+{
+  "data": {
+    "operation_id": 15,
+    "invited_count": 2,
+    "invited_user_ids": [42, 45]
+  },
+  "message": "Volunteers invited and notified."
+}
+```
+
+Errors: `401`, `403`, `404`, `409` (archived), `422` (operation already started/not scheduled or empty payload), `429`.
+
+#### GET /api/my-invitations
+
+Who: approved active volunteers only. Lists pending skill-matched operation assignments (`signups.status = "invited"`) for scheduled future non-archived operations, returning the `OperationResource` shape merged with `safety_reminder`, `safety_reminder_version`, `invitation_status: "invited"`, and `invited_at`.
+
+Errors: `401`, `403`, `429`.
+
+#### POST /api/operations/{id}/accept-invitation
+
+Who: approved active volunteers only. Accepts a pending invitation after acknowledging the mandatory safety reminder (`{ "safety_acknowledged": true, "reminder_version": "1.0" }` — `reminder_version` is optional and verified if passed). Enforces open slots and no same-day Manila conflict, transitions `signups.status` from `"invited"` to `"signed_up"`, records `safety_acknowledgments`, and updates volunteer availability.
+
+Errors: `401`, `403`, `404` (no pending invitation), `409` (already accepted), `422` (missing safety acknowledgment, full operation, or same-day conflict), `429`.
+
+#### POST /api/operations/{id}/decline-invitation
+
+Who: approved active volunteers only. Declines a pending invitation (`signups.status = "declined"`), removing it from `GET /api/my-invitations` and `GET /api/operations/recommended` while surfacing `invitation_status: "declined"` to admins on `GET /api/operations/{id}/recommended-volunteers`.
+
+Errors: `401`, `403`, `404`, `429`.
 
 ## 4. Phase 4: Attendance & Participation
 

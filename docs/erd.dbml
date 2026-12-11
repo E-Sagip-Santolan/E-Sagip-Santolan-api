@@ -219,7 +219,7 @@ Table signups {
   id bigint [pk, increment]
   operation_id bigint [not null, ref: > operations.id]
   user_id bigint [not null, ref: > users.id]
-  status varchar [not null, default: 'signed_up', note: 'signed_up or cancelled']
+  status varchar [not null, default: 'signed_up', note: 'signed_up, invited, declined or cancelled']
   created_at timestamp
   indexes {
     (operation_id, user_id) [unique]
