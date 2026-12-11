@@ -2092,6 +2092,79 @@ Errors:
 | 403 | Caller is an admin/superadmin, disabled, or volunteer is not approved. |
 | 429 | Too many requests. |
 
+#### GET /api/operations/{id}/recommended-volunteers
+
+Who: admins with `operation_management` (or superadmin). Ranks eligible approved active volunteers not yet signed up for the operation using vector-normalized MCDA / TOPSIS across four locked criteria (`100%` total):
+- `skill_match` (`0.40`, benefit): ratio of operation's required skills held by the volunteer (`1.0` if operation has no required skills).
+- `zone_proximity` (`0.25`, benefit): Haversine proximity between operation's `zone_code` and volunteer's `address_area` matched against `config/zones.php` static coordinates (`0.5` neutral if either is unset; no GPS tracking).
+- `reliability` (`0.20`, benefit): confirmed attendance ratio (`0.5` neutral baseline for new volunteers with `0` evaluated sign-ups).
+- `workload_fatigue` (`0.15`, cost): `1.0` if available with `0` active upcoming sign-ups and `0` recent confirmed hours, penalized by recent confirmed hours and active upcoming sign-ups, and `0.0` if unavailable or same-day conflicted.
+
+Query parameters (optional): `limit` (`1..50`, default `20`).
+
+Success (200):
+
+```json
+{
+  "data": [
+    {
+      "rank": 1,
+      "user_id": 42,
+      "name": "Juan Dela Cruz",
+      "email": "juan@example.com",
+      "contact_number": "09171234567",
+      "address_area": "Ilaya / Barangay Proper",
+      "availability": "available",
+      "skills": [{ "id": 1, "name": "First Aid", "category": "Medical" }],
+      "match_percent": 91,
+      "topsis_score": 0.9102,
+      "criteria_scores": {
+        "skill_match": 1.0,
+        "zone_proximity": 1.0,
+        "reliability": 0.5,
+        "workload_fatigue": 1.0
+      },
+      "skill_gap_warning": null,
+      "match_percentage": 91.0,
+      "match_score": 0.9102,
+      "has_schedule_conflict": false,
+      "matched_skill_ids": [1],
+      "missing_skill_ids": [],
+      "distance_km": 0.0,
+      "recent_hours_30d": 0.0,
+      "active_upcoming_signups": 0,
+      "distances": {
+        "ideal_best": 0.0485,
+        "ideal_worst": 0.4918
+      }
+    }
+  ],
+  "meta": {
+    "operation_id": 15,
+    "algorithm": "TOPSIS",
+    "weights": {
+      "skill_match": 0.4,
+      "zone_proximity": 0.25,
+      "reliability": 0.2,
+      "workload_fatigue": 0.15
+    },
+    "total_candidates": 12,
+    "returned": 12
+  },
+  "message": "OK"
+}
+```
+
+Errors: `401`, `403`, `404`, `422`, `429`.
+
+#### GET /api/operations/recommended
+
+Who: approved active volunteers only. Ranks open upcoming scheduled non-archived operations (excluding already-started, full, or already-joined operations) for the caller using the same four-criteria TOPSIS engine. Each item returns the standard `OperationResource` fields merged with `rank`, `match_percent` (`0..100`), `topsis_score` (`0..1`), `criteria_scores`, `skill_gap_warning`, `has_schedule_conflict`, `matched_skill_ids`, `missing_skill_ids`, `distance_km`, and `distances`.
+
+Query parameters (optional): `limit` (`1..50`, default `15`), `hazard_type` (`flood` or `fire`), `category`.
+
+Errors: `401`, `403`, `422`, `429`.
+
 ## 4. Phase 4: Attendance & Participation
 
 Attendance records use the ERD statuses `pending`, `confirmed`, `rejected`, and `absent`, and sources `app` or `manual`. `hours` is a derived response value, not a stored field. All check-in and check-out timestamps use the server clock and are returned in ISO 8601 format.
