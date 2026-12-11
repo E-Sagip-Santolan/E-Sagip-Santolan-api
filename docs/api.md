@@ -2419,7 +2419,7 @@ Errors: `401`, `403`, `422` (no confirmed hours yet), `429`.
 
 ### GET /api/verify/certificates/{code}
 
-Who: public, no authentication (throttled). Verifies a certificate code and its HMAC signature. Only a masked name and service totals are exposed.
+Who: public, no authentication (throttled). Verifies a certificate code and its HMAC signature. Only a masked name and service totals are exposed. Browser requests (`Accept: text/html`) render a human-readable HTML verification card; API requests (`Accept: application/json`) return JSON.
 
 Success (200, valid):
 

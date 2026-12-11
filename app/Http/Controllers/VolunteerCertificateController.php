@@ -10,6 +10,7 @@ use App\Services\CertificateSigner;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Str;
 
 class VolunteerCertificateController extends Controller
@@ -136,38 +137,82 @@ class VolunteerCertificateController extends Controller
     /**
      * Public verification of a certificate code. Exposes only a masked name and service totals.
      */
-    public function verify(string $code): JsonResponse
+    /**
+     * Public verification of a certificate code. Exposes only a masked name and service totals.
+     * Returns JSON for API clients and an HTML verification card when opened in a browser.
+     */
+    public function verify(Request $request, string $code): JsonResponse|Response
     {
+        $normalizedCode = strtoupper($code);
         $certificate = VolunteerCertificate::query()
             ->with('user')
-            ->where('code', strtoupper($code))
+            ->where('code', $normalizedCode)
             ->first();
 
+        $issuer = 'Barangay Santolan BDRRMC';
+
         if (! $certificate) {
-            return response()->json([
-                'data' => ['valid' => false],
-                'message' => 'Certificate not found.',
+            if ($request->expectsJson()) {
+                return response()->json([
+                    'data' => ['valid' => false],
+                    'message' => 'Certificate not found.',
+                ], 404);
+            }
+
+            return response()->view('certificates.verify', [
+                'valid' => false,
+                'code' => null,
+                'requestedCode' => $normalizedCode,
+                'issuer' => $issuer,
+                'statusMessage' => 'Certificate not found.',
             ], 404);
         }
 
         if (! $certificate->hasValidSignature()) {
-            return response()->json([
-                'data' => ['valid' => false, 'code' => $certificate->code],
-                'message' => 'Certificate failed signature verification.',
+            if ($request->expectsJson()) {
+                return response()->json([
+                    'data' => ['valid' => false, 'code' => $certificate->code],
+                    'message' => 'Certificate failed signature verification.',
+                ], 200);
+            }
+
+            return response()->view('certificates.verify', [
+                'valid' => false,
+                'code' => $certificate->code,
+                'requestedCode' => $normalizedCode,
+                'issuer' => $issuer,
+                'statusMessage' => 'Certificate failed signature verification.',
             ], 200);
         }
 
-        return response()->json([
-            'data' => [
-                'valid' => true,
-                'code' => $certificate->code,
-                'volunteer_name' => self::maskedName($certificate->user?->name),
-                'total_hours' => $certificate->total_hours,
-                'operations_count' => $certificate->operations_count,
-                'issued_at' => $certificate->issued_at?->setTimezone('Asia/Manila')->toIso8601String(),
-                'issuer' => 'Barangay Santolan BDRRMC',
-            ],
-            'message' => 'Certificate is valid.',
+        $issuedAtManila = $certificate->issued_at?->setTimezone('Asia/Manila');
+        $maskedName = self::maskedName($certificate->user?->name);
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'data' => [
+                    'valid' => true,
+                    'code' => $certificate->code,
+                    'volunteer_name' => $maskedName,
+                    'total_hours' => $certificate->total_hours,
+                    'operations_count' => $certificate->operations_count,
+                    'issued_at' => $issuedAtManila?->toIso8601String(),
+                    'issuer' => $issuer,
+                ],
+                'message' => 'Certificate is valid.',
+            ], 200);
+        }
+
+        return response()->view('certificates.verify', [
+            'valid' => true,
+            'code' => $certificate->code,
+            'requestedCode' => $normalizedCode,
+            'volunteerName' => $maskedName,
+            'totalHours' => $certificate->total_hours,
+            'operationsCount' => $certificate->operations_count,
+            'issuedAtDisplay' => $issuedAtManila?->format('M j, Y g:i A') ?? '',
+            'issuer' => $issuer,
+            'statusMessage' => 'Certificate is valid.',
         ], 200);
     }
 
