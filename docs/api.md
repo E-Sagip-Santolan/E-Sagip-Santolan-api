@@ -2405,6 +2405,70 @@ If the stored signature no longer matches the certificate contents, the response
 
 Errors: `404`, `429`.
 
+### GET /api/me/readiness
+
+Who: approved, active volunteers only. Returns the caller's Standby toggle state, 10-item Barangay Santolan Go-Bag checklist progress, micro-training completion progress, current Readiness Tier (`basic` = `"Basic"`, `field_ready` = `"Field-Ready"`, `rapid_responder` = `"Rapid Responder"`), and remaining requirements for the next tier.
+
+Tier progression rules:
+- `basic` (`Basic`): Default starting tier.
+- `field_ready` (`Field-Ready`): Passed `>= 1` micro-training quiz **and** Go-Bag `>= 50%` (`>= 5/10` items checked).
+- `rapid_responder` (`Rapid Responder`): `standby_enabled = true`, Go-Bag `>= 80%` (`>= 8/10` items checked), **and** passed `>= 3` micro-training quizzes (or all active modules if fewer than 3 exist).
+
+Success (200):
+
+```json
+{
+  "data": {
+    "standby_enabled": true,
+    "availability": "available",
+    "readiness_tier": "field_ready",
+    "readiness_tier_label": "Field-Ready",
+    "go_bag": {
+      "checked_keys": ["drinking_water", "ready_to_eat_food", "first_aid_medicines", "flashlight_whistle", "protective_gear"],
+      "checked_count": 5,
+      "total_count": 10,
+      "completion_percent": 50,
+      "updated_at": "2026-12-11T13:30:00+08:00",
+      "catalog": [
+        { "key": "drinking_water", "label": "Drinking water (at least 3 liters per person)", "checked": true }
+      ]
+    },
+    "training_progress": {
+      "passed_count": 1,
+      "total_modules": 3,
+      "completion_percent": 33
+    },
+    "next_tier": "rapid_responder",
+    "next_tier_label": "Rapid Responder",
+    "next_tier_requirements": [
+      "Check at least 8 Go-Bag items (3 more needed).",
+      "Pass 3 micro-training quizzes (2 more needed)."
+    ]
+  },
+  "message": "OK"
+}
+```
+
+### PATCH /api/me/readiness
+
+Who: approved, active volunteers only. Partially updates any combination of `standby_enabled` (`boolean`), `availability` (`"available"` or `"unavailable"`), and `go_bag_items` (distinct array of valid Go-Bag keys from `catalog`), recomputes `readiness_tier`, logs `readiness_updated`, and returns the updated readiness object.
+
+Errors: `401`, `403`, `409` (changing `availability` while currently `on_operation`), `422`, `429`.
+
+### GET /api/training-modules
+
+Who: approved, active volunteers only. Lists active 3–5 minute micro-training modules (optional `?hazard_type=flood|fire|general`) with `lesson_points`, sanitized `quiz_questions` (answer keys omitted), `passing_score`, and the caller's `progress` (`passed`, `best_score_percent`, `attempts`, `passed_at`).
+
+### GET /api/training-modules/{id}
+
+Who: approved, active volunteers only. Returns a single active micro-training module (`404` if not found).
+
+### POST /api/training-modules/{id}/quiz
+
+Who: approved, active volunteers only. Submits 0-based selected option indices (`{ "answers": [1, 2, 0, 1] }`) matching `questions_count`. Grades the attempt, persists best score and pass status in `training_completions` (never downgrading an already-passed module), recomputes `readiness_tier`, and returns per-question `results` (`selected_index`, `correct_index`, `is_correct`, `explanation`) plus updated `readiness_tier`, `readiness_tier_label`, and `training_progress`.
+
+Errors: `401`, `403`, `404`, `422`, `429`.
+
 ### GET /api/admin/attendance
 
 Who: active admins with `attendance_confirmation`, or `superadmin`. Volunteer contact details are not returned.

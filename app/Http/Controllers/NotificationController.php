@@ -2,9 +2,6 @@
 
 namespace App\Http\Controllers;
 
-use App\Http\Resources\NotificationResource;
-use App\Models\User;
-use App\Models\UserNotification;
 use App\Http\Requests\BroadcastNotificationRequest;
 use App\Http\Resources\NotificationResource;
 use App\Models\ActivityLog;

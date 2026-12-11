@@ -21,6 +21,18 @@ class VolunteerProfile extends Model
         self::AVAILABILITY_ON_OPERATION,
     ];
 
+    public const TIER_BASIC = 'basic';
+
+    public const TIER_FIELD_READY = 'field_ready';
+
+    public const TIER_RAPID_RESPONDER = 'rapid_responder';
+
+    public const READINESS_TIERS = [
+        self::TIER_BASIC,
+        self::TIER_FIELD_READY,
+        self::TIER_RAPID_RESPONDER,
+    ];
+
     /**
      * @var array<int, string>
      */
@@ -31,7 +43,11 @@ class VolunteerProfile extends Model
         'birthdate',
         'is_resident',
         'availability',
+        'standby_enabled',
         'training',
+        'go_bag_checked_items',
+        'go_bag_updated_at',
+        'readiness_tier',
         'id_document_data',
         'id_document_mime',
         'id_document_size',
@@ -60,6 +76,9 @@ class VolunteerProfile extends Model
         return [
             'birthdate' => 'date',
             'is_resident' => 'boolean',
+            'standby_enabled' => 'boolean',
+            'go_bag_checked_items' => 'array',
+            'go_bag_updated_at' => 'datetime',
             'id_document_size' => 'integer',
             'id_document_uploaded_at' => 'datetime',
             'selfie_size' => 'integer',

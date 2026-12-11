@@ -10,6 +10,7 @@ class DatabaseSeeder extends Seeder
     {
         $this->call([
             SkillSeeder::class,
+            TrainingModuleSeeder::class,
             TestDataSeeder::class,
         ]);
     }
