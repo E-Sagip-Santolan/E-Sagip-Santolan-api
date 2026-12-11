@@ -102,6 +102,40 @@ Table notifications {
     (user_id, read_at)
     (user_id, created_at)
     type
+Table field_reports {
+  id bigint [pk, increment]
+  user_id bigint [not null, ref: > users.id]
+  title varchar(255) [not null]
+  description text [not null]
+  hazard_type varchar(32) [not null]
+  zone_code varchar(64) [not null]
+  location_detail varchar(255)
+  photo_data text
+  photo_mime varchar(100)
+  photo_size int
+  status varchar(32) [not null, default: 'pending_review']
+  admin_note varchar(500)
+  reviewed_by bigint [ref: > users.id]
+  reviewed_at timestamp
+  converted_operation_id bigint [ref: > operations.id]
+  upvotes_count int [not null, default: 0]
+  created_at timestamp
+  updated_at timestamp
+  indexes {
+    hazard_type
+    zone_code
+    status
+    (status, upvotes_count)
+  }
+}
+
+Table field_report_upvotes {
+  id bigint [pk, increment]
+  field_report_id bigint [not null, ref: > field_reports.id]
+  user_id bigint [not null, ref: > users.id]
+  created_at timestamp [not null]
+  indexes {
+    (field_report_id, user_id) [unique]
   }
 }
 
@@ -264,5 +298,18 @@ Table password_reset_codes {
   created_at timestamp [not null]
   indexes {
     (user_id, expires_at)
+  }
+}
+
+Table volunteer_certificates {
+  id bigint [pk, increment]
+  user_id bigint [not null, ref: > users.id]
+  code varchar(32) [unique, not null, note: 'Public verification code']
+  total_hours decimal(8,2) [not null]
+  operations_count int [not null]
+  issued_at timestamp [not null]
+  hmac_signature varchar(64) [not null, note: 'HMAC-SHA256 over code, user_id, hours, operations_count, issued_at']
+  indexes {
+    (user_id, issued_at)
   }
 }

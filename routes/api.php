@@ -8,8 +8,10 @@ use App\Http\Controllers\AttendanceAdminController;
 use App\Http\Controllers\AttendanceController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\CommunityController;
+use App\Http\Controllers\CommunityMapController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\EmailVerificationController;
+use App\Http\Controllers\FieldReportController;
 use App\Http\Controllers\GoogleAuthController;
 use App\Http\Controllers\GuideController;
 use App\Http\Controllers\HealthController;
@@ -20,6 +22,7 @@ use App\Http\Controllers\PasswordResetController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\ReportController;
 use App\Http\Controllers\SkillController;
+use App\Http\Controllers\VolunteerCertificateController;
 use App\Http\Controllers\VolunteerController;
 use App\Http\Controllers\ZoneController;
 use Illuminate\Support\Facades\Route;
@@ -30,6 +33,10 @@ Route::post('/internal/purge-expired-data', [InternalCronController::class, 'pur
     ->middleware('throttle:internal-cron');
 
 Route::get('/skills', [SkillController::class, 'index'])
+    ->middleware('throttle:api');
+
+Route::get('/verify/certificates/{code}', [VolunteerCertificateController::class, 'verify'])
+    ->where('code', '[A-Za-z0-9]{8,32}')
     ->middleware('throttle:api');
 
 Route::get('/zones', [ZoneController::class, 'index'])
@@ -92,6 +99,8 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
     Route::middleware('operations.view')->group(function () {
         Route::get('/operations', [OperationController::class, 'index']);
         Route::get('/operations/{id}', [OperationController::class, 'show'])->whereNumber('id');
+        Route::get('/community/map', [CommunityMapController::class, 'index']);
+        Route::get('/field-reports/{id}/photo', [FieldReportController::class, 'photo'])->whereNumber('id');
     });
 
     Route::middleware('permission:operation_management')->group(function () {
@@ -109,6 +118,11 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
         Route::delete('/operations/{id}/signups/{userId}', [OperationController::class, 'removeSignup'])
             ->whereNumber('id')
             ->whereNumber('userId');
+        Route::get('/admin/field-reports', [FieldReportController::class, 'adminIndex']);
+        Route::post('/admin/field-reports/{id}/convert', [FieldReportController::class, 'convert'])
+            ->whereNumber('id');
+        Route::post('/admin/field-reports/{id}/triage', [FieldReportController::class, 'triage'])
+            ->whereNumber('id');
     });
 
     Route::middleware('permission:attendance_confirmation')->group(function () {
@@ -153,6 +167,10 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
 
     Route::middleware('approved_volunteer')->group(function () {
         Route::get('/volunteer/readiness-summary', [AnalyticsController::class, 'volunteerSummary']);
+        Route::get('/field-reports', [FieldReportController::class, 'index']);
+        Route::post('/field-reports', [FieldReportController::class, 'store']);
+        Route::post('/field-reports/{id}/upvote', [FieldReportController::class, 'toggleUpvote'])
+            ->whereNumber('id');
         Route::get('/community', [CommunityController::class, 'index']);
         Route::get('/evacuation-centers', [CommunityController::class, 'evacuationCenters']);
         Route::get('/emergency-contacts', [CommunityController::class, 'emergencyContacts']);
@@ -165,6 +183,9 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
         Route::post('/operations/{id}/checkout', [AttendanceController::class, 'checkout'])
             ->whereNumber('id');
         Route::get('/me/attendance', [AttendanceController::class, 'history']);
+        Route::get('/me/digital-id', [VolunteerCertificateController::class, 'digitalId']);
+        Route::get('/me/certificates', [VolunteerCertificateController::class, 'index']);
+        Route::post('/me/certificates', [VolunteerCertificateController::class, 'store']);
         Route::post('/guide/ask', [GuideController::class, 'ask'])
             ->middleware('throttle:guide');
     });
