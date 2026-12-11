@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Routing\Route as RoutingRoute;
+use Illuminate\Support\Facades\Cache;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
@@ -153,6 +154,7 @@ class Phase6SecurityAuditTest extends TestCase
             foreach ($this->routeMethods($route) as $method) {
                 $adminRoutes++;
                 $routeKey = "{$method} {$route->uri()}";
+                Cache::flush();
                 $response = $this->callRoute($route, $method);
 
                 $this->assertSame(

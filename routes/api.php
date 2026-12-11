@@ -19,6 +19,7 @@ use App\Http\Controllers\InternalCronController;
 use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\OperationCommunicationController;
 use App\Http\Controllers\OperationController;
+use App\Http\Controllers\OperationInvitationController;
 use App\Http\Controllers\OperationRecommendationController;
 use App\Http\Controllers\PasswordResetController;
 use App\Http\Controllers\ProfileController;
@@ -125,6 +126,8 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
         Route::get('/operations/{id}/signups', [OperationController::class, 'signups'])->whereNumber('id');
         Route::get('/operations/{id}/recommended-volunteers', [OperationRecommendationController::class, 'recommendedVolunteers'])
             ->whereNumber('id');
+        Route::post('/operations/{id}/invite', [OperationInvitationController::class, 'invite'])
+            ->whereNumber('id');
         Route::delete('/operations/{id}/signups/{userId}', [OperationController::class, 'removeSignup'])
             ->whereNumber('id')
             ->whereNumber('userId');
@@ -192,6 +195,11 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
         Route::post('/operations/{id}/cancel-signup', [OperationController::class, 'cancelSignup'])
             ->whereNumber('id');
         Route::get('/my-tasks', [OperationController::class, 'myTasks']);
+        Route::get('/my-invitations', [OperationInvitationController::class, 'myInvitations']);
+        Route::post('/operations/{id}/accept-invitation', [OperationInvitationController::class, 'accept'])
+            ->whereNumber('id');
+        Route::post('/operations/{id}/decline-invitation', [OperationInvitationController::class, 'decline'])
+            ->whereNumber('id');
         Route::post('/operations/{id}/checkin', [AttendanceController::class, 'checkin'])
             ->whereNumber('id');
         Route::post('/operations/{id}/checkout', [AttendanceController::class, 'checkout'])

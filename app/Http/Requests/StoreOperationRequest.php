@@ -38,6 +38,7 @@ class StoreOperationRequest extends FormRequest
             'safety_reminder' => ['required', 'string', 'max:2000'],
             'skills' => ['sometimes', 'array'],
             'skills.*' => ['integer', 'exists:skills,id'],
+            'auto_invite' => ['sometimes', 'boolean'],
         ];
     }
 

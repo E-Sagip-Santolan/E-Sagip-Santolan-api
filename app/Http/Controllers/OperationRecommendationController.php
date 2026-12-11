@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Http\Resources\OperationResource;
 use App\Http\Resources\SkillResource;
 use App\Models\Operation;
+use App\Models\Signup;
 use App\Models\User;
 use App\Services\TopsisVolunteerMatcher;
 use Illuminate\Database\Eloquent\Builder;
@@ -51,7 +52,19 @@ class OperationRecommendationController extends Controller
         $ranked = $matcher->rankVolunteersForOperation($operation, $candidates);
         $sliced = array_slice($ranked, 0, $limit);
 
-        $data = array_map(static function (array $item) use ($request): array {
+        $slicedUserIds = array_map(
+            static fn (array $item): int => (int) $item['user']->id,
+            $sliced,
+        );
+        $signupStatuses = $slicedUserIds === []
+            ? []
+            : Signup::query()
+                ->where('operation_id', $operation->id)
+                ->whereIn('user_id', $slicedUserIds)
+                ->pluck('status', 'user_id')
+                ->all();
+
+        $data = array_map(static function (array $item) use ($request, $signupStatuses): array {
             /** @var User $user */
             $user = $item['user'];
 
@@ -64,6 +77,7 @@ class OperationRecommendationController extends Controller
                 'address_area' => $user->volunteerProfile?->address_area,
                 'availability' => $user->volunteerProfile?->availability,
                 'skills' => SkillResource::collection($user->skills)->resolve($request),
+                'invitation_status' => $signupStatuses[$user->id] ?? null,
                 'match_percent' => $item['match_percent'],
                 'topsis_score' => $item['topsis_score'],
                 'criteria_scores' => $item['criteria_scores'],
@@ -117,8 +131,9 @@ class OperationRecommendationController extends Controller
             ->whereNull('operations.archived_at')
             ->where('operations.status', Operation::STATUS_SCHEDULED)
             ->where('operations.starts_at', '>', $now)
-            ->whereDoesntHave('activeSignups', function (Builder $signups) use ($user) {
-                $signups->where('user_id', $user->id);
+            ->whereDoesntHave('signups', function (Builder $signups) use ($user) {
+                $signups->where('user_id', $user->id)
+                    ->whereIn('status', [Signup::STATUS_SIGNED_UP, Signup::STATUS_DECLINED]);
             })
             ->with('skills')
             ->withCount(['activeSignups as signed_up_count'])
@@ -142,13 +157,26 @@ class OperationRecommendationController extends Controller
         $ranked = $result['items'];
         $sliced = array_slice($ranked, 0, $limit);
 
-        $data = array_map(static function (array $item) use ($request): array {
+        $slicedOpIds = array_map(
+            static fn (array $item): int => (int) $item['operation']->id,
+            $sliced,
+        );
+        $myStatuses = $slicedOpIds === []
+            ? []
+            : Signup::query()
+                ->where('user_id', $user->id)
+                ->whereIn('operation_id', $slicedOpIds)
+                ->pluck('status', 'operation_id')
+                ->all();
+
+        $data = array_map(static function (array $item) use ($request, $myStatuses): array {
             /** @var Operation $operation */
             $operation = $item['operation'];
             $base = (new OperationResource($operation))->toArray($request);
 
             return array_merge($base, [
                 'rank' => $item['rank'],
+                'invitation_status' => $myStatuses[$operation->id] ?? null,
                 'match_percent' => $item['match_percent'],
                 'topsis_score' => $item['topsis_score'],
                 'criteria_scores' => $item['criteria_scores'],
