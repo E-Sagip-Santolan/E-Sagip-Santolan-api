@@ -5,6 +5,13 @@ namespace App\Http\Controllers;
 use App\Http\Resources\NotificationResource;
 use App\Models\User;
 use App\Models\UserNotification;
+use App\Http\Requests\BroadcastNotificationRequest;
+use App\Http\Resources\NotificationResource;
+use App\Models\ActivityLog;
+use App\Models\User;
+use App\Models\UserNotification;
+use App\Models\VolunteerProfile;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -89,5 +96,84 @@ class NotificationController extends Controller
             'data' => ['marked_read' => (int) $updated],
             'message' => 'All notifications marked as read.',
         ]);
+    }
+
+    public function broadcast(BroadcastNotificationRequest $request): JsonResponse
+    {
+        $admin = $request->user();
+        if (! $admin instanceof User) {
+            return response()->json(['message' => 'Unauthenticated.'], 401);
+        }
+
+        $data = $request->validated();
+        $skillId = $data['skill_id'] ?? null;
+        $zoneCode = $data['zone_code'] ?? null;
+        $onlyAvailable = (bool) ($data['only_available'] ?? false);
+
+        $zoneName = null;
+        if (is_string($zoneCode) && $zoneCode !== '') {
+            foreach ((array) config('zones.santolan', []) as $zone) {
+                if (($zone['code'] ?? null) === $zoneCode) {
+                    $zoneName = (string) $zone['name'];
+                    break;
+                }
+            }
+        }
+
+        $volunteerIds = User::query()
+            ->where('role', User::ROLE_VOLUNTEER)
+            ->where('status', User::STATUS_APPROVED)
+            ->where('is_active', true)
+            ->whereNull('archived_at')
+            ->whereNull('deleted_at')
+            ->when($skillId !== null, function (Builder $q) use ($skillId): void {
+                $q->whereHas('skills', fn (Builder $s) => $s->where('skills.id', (int) $skillId));
+            })
+            ->when($onlyAvailable, function (Builder $q): void {
+                $q->whereHas('volunteerProfile', fn (Builder $p) => $p->where('availability', VolunteerProfile::AVAILABILITY_AVAILABLE));
+            })
+            ->when($zoneCode !== null, function (Builder $q) use ($zoneCode, $zoneName): void {
+                $q->whereHas('volunteerProfile', function (Builder $p) use ($zoneCode, $zoneName): void {
+                    $p->where(function (Builder $match) use ($zoneCode, $zoneName): void {
+                        $match->whereRaw('LOWER(address_area) LIKE ?', ['%'.strtolower($zoneCode).'%']);
+                        if ($zoneName !== null) {
+                            $match->orWhereRaw('LOWER(address_area) LIKE ?', ['%'.strtolower($zoneName).'%']);
+                        }
+                    });
+                });
+            })
+            ->pluck('id')
+            ->all();
+
+        $now = now();
+        $rows = array_map(static fn (int $volunteerId): array => [
+            'user_id' => $volunteerId,
+            'type' => UserNotification::TYPE_READINESS_PRE_ALERT,
+            'title' => trim($data['title']),
+            'body' => trim($data['body']),
+            'bullets' => json_encode([]),
+            'created_at' => $now,
+        ], $volunteerIds);
+
+        if ($rows !== []) {
+            foreach (array_chunk($rows, 200) as $chunk) {
+                UserNotification::query()->insert($chunk);
+            }
+        }
+
+        ActivityLog::record(
+            $admin->id,
+            'notification_broadcast',
+            'notifications',
+            sprintf('Broadcast pre-alert "%s" to %d volunteer(s).', trim($data['title']), count($volunteerIds)),
+            $request->ip(),
+        );
+
+        return response()->json([
+            'data' => [
+                'recipients_count' => count($volunteerIds),
+            ],
+            'message' => 'Pre-alert broadcast sent.',
+        ], 201);
     }
 }

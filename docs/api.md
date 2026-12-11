@@ -191,6 +191,14 @@ Every endpoint below can return `429`. Every protected endpoint can return `401`
 | GET | `/api/operations/{id}/signups` | Active admin with `operation_management`, or `superadmin` | List operation sign-ups with volunteer contact details |
 | DELETE | `/api/operations/{id}/signups/{userId}` | Active admin with `operation_management`, or `superadmin` | Remove a volunteer sign-up and free the slot — logs action with IP |
 | POST | `/api/operations/{id}/signup` | Approved active volunteer | Sign up and acknowledge the current safety reminder |
+| GET | `/api/operations/{id}/updates` | Signed-up volunteer, active admin with `operation_management`, or `superadmin` | List pinned coordinator updates for an operation |
+| POST | `/api/operations/{id}/updates` | Active admin with `operation_management`, or `superadmin` | Post a coordinator update and notify signed-up volunteers |
+| GET | `/api/operations/{id}/messages` | Signed-up volunteer, active admin with `operation_management`, or `superadmin` | Poll scoped operation team chat messages (`?after_id=`, includes `meta.is_locked`) |
+| POST | `/api/operations/{id}/messages` | Signed-up volunteer, active admin with `operation_management`, or `superadmin` | Send a message in operation chat (`409` once operation ends/cancels/archives) |
+| POST | `/api/admin/notifications/broadcast` | Active admin with `operation_management`, or `superadmin` | Send targeted readiness pre-alert notifications to matching volunteers |
+| GET | `/api/notifications` | Any logged-in user | List caller's in-app notifications with `unread_count` |
+| POST | `/api/notifications/{id}/read` | Any logged-in user | Mark one notification as read |
+| POST | `/api/notifications/read-all` | Any logged-in user | Mark all caller notifications as read |
 | POST | `/api/operations/{id}/cancel-signup` | Approved active volunteer | Cancel own sign-up before the operation starts |
 | GET | `/api/my-tasks` | Approved active volunteer | List own active signed-up operations |
 | GET | `/api/community` | Approved active volunteer | List published announcements, advisories, and emergency alerts |

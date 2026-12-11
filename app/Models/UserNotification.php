@@ -11,6 +11,10 @@ class UserNotification extends Model
 
     public const TYPE_VOLUNTEER_REJECTED = 'volunteer_rejected';
 
+    public const TYPE_OPERATION_UPDATE = 'operation_update';
+
+    public const TYPE_READINESS_PRE_ALERT = 'readiness_pre_alert';
+
     public const UPDATED_AT = null;
 
     protected $table = 'notifications';

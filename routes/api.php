@@ -17,6 +17,7 @@ use App\Http\Controllers\GuideController;
 use App\Http\Controllers\HealthController;
 use App\Http\Controllers\InternalCronController;
 use App\Http\Controllers\NotificationController;
+use App\Http\Controllers\OperationCommunicationController;
 use App\Http\Controllers\OperationController;
 use App\Http\Controllers\PasswordResetController;
 use App\Http\Controllers\ProfileController;
@@ -99,6 +100,11 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
     Route::middleware('operations.view')->group(function () {
         Route::get('/operations', [OperationController::class, 'index']);
         Route::get('/operations/{id}', [OperationController::class, 'show'])->whereNumber('id');
+        Route::get('/operations/{id}/updates', [OperationCommunicationController::class, 'indexUpdates'])->whereNumber('id');
+        Route::get('/operations/{id}/messages', [OperationCommunicationController::class, 'indexMessages'])->whereNumber('id');
+        Route::post('/operations/{id}/messages', [OperationCommunicationController::class, 'storeMessage'])
+            ->middleware('throttle:30,1')
+            ->whereNumber('id');
         Route::get('/community/map', [CommunityMapController::class, 'index']);
         Route::get('/field-reports/{id}/photo', [FieldReportController::class, 'photo'])->whereNumber('id');
     });
@@ -123,6 +129,9 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
             ->whereNumber('id');
         Route::post('/admin/field-reports/{id}/triage', [FieldReportController::class, 'triage'])
             ->whereNumber('id');
+        Route::post('/operations/{id}/updates', [OperationCommunicationController::class, 'storeUpdate'])
+            ->whereNumber('id');
+        Route::post('/admin/notifications/broadcast', [NotificationController::class, 'broadcast']);
     });
 
     Route::middleware('permission:attendance_confirmation')->group(function () {
