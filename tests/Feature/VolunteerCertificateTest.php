@@ -157,6 +157,43 @@ class VolunteerCertificateTest extends TestCase
         $this->getJson('/api/verify/certificates/bad')->assertNotFound();
     }
 
+    public function test_browser_verification_renders_html_for_valid_tampered_and_missing_codes(): void
+    {
+        $volunteer = $this->createVolunteer('Juan Santos Dela Cruz');
+        $this->confirmedAttendance($volunteer, 4);
+
+        Sanctum::actingAs($volunteer);
+        $code = $this->postJson('/api/me/certificates')->json('data.code');
+
+        $htmlHeaders = ['Accept' => 'text/html'];
+
+        $this->withHeaders($htmlHeaders)
+            ->get("/api/verify/certificates/{$code}")
+            ->assertOk()
+            ->assertHeader('Content-Type', 'text/html; charset=UTF-8')
+            ->assertSee('Verified Authentic')
+            ->assertSee('Juan C.')
+            ->assertSee($code)
+            ->assertSee('4.00 hrs')
+            ->assertSee('Barangay Santolan BDRRMC')
+            ->assertDontSee('Dela Cruz');
+
+        $this->withHeaders($htmlHeaders)
+            ->get('/api/verify/certificates/ZZZZZZZZZZZZ')
+            ->assertNotFound()
+            ->assertSee('Certificate Not Found')
+            ->assertSee('ZZZZZZZZZZZZ');
+
+        DB::table('volunteer_certificates')->where('code', $code)->update(['total_hours' => 400]);
+
+        $this->withHeaders($htmlHeaders)
+            ->get("/api/verify/certificates/{$code}")
+            ->assertOk()
+            ->assertSee('Verification Failed')
+            ->assertSee('Certificate failed signature verification.')
+            ->assertDontSee('400 hrs');
+    }
+
     public function test_endpoints_require_approved_volunteer(): void
     {
         $this->getJson('/api/me/digital-id')->assertUnauthorized();
