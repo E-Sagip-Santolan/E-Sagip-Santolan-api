@@ -2222,9 +2222,93 @@ Success (200):
 }
 ```
 
-`hours` is the duration in hours rounded to two decimal places only when the record is `confirmed` and both timestamps exist; otherwise it is `0`. `total_hours` is the sum of confirmed record hours.
+Errors: `401`, `403`, `429`.
+
+### GET /api/me/digital-id
+
+Who: approved, active volunteers only. Returns the volunteer's digital ID card data and confirmed service summary. Birthdate, contact number, and ID documents are never returned.
+
+Success (200):
+
+```json
+{
+  "data": {
+    "id_number": "ESG-000042",
+    "name": "Juan Dela Cruz",
+    "status": "approved",
+    "address_area": "Ilaya",
+    "member_since": "2026-12-01",
+    "total_hours": 4.5,
+    "operations_count": 1,
+    "latest_certificate_code": "K7M2QXP9TD4A",
+    "verify_path": "/api/verify/certificates/K7M2QXP9TD4A"
+  },
+  "message": "OK"
+}
+```
+
+`total_hours` and `operations_count` count only admin-confirmed attendance with hours. `latest_certificate_code` and `verify_path` are `null` until a certificate is issued. Mobile builds the QR image client-side from the full public verification URL.
 
 Errors: `401`, `403`, `429`.
+
+### GET /api/me/certificates
+
+Who: approved, active volunteers only. Lists the caller's issued certificates, newest first.
+
+Success (200): `data` is an array of certificate objects (same shape as `POST /api/me/certificates` `data`).
+
+Errors: `401`, `403`, `429`.
+
+### POST /api/me/certificates
+
+Who: approved, active volunteers only. Issues an HMAC-SHA256 signed service-hour certificate from the caller's currently confirmed hours. No request body.
+
+Success (201):
+
+```json
+{
+  "data": {
+    "id": 3,
+    "code": "K7M2QXP9TD4A",
+    "volunteer_name": "Juan Dela Cruz",
+    "id_number": "ESG-000042",
+    "total_hours": "4.50",
+    "operations_count": 1,
+    "issued_at": "2026-12-11T10:30:00+08:00",
+    "verify_path": "/api/verify/certificates/K7M2QXP9TD4A"
+  },
+  "message": "Certificate issued."
+}
+```
+
+If a certificate already exists for the exact same confirmed totals, that certificate is returned with `200` and message `Your certificate is already up to date.` (no duplicate is created).
+
+Errors: `401`, `403`, `422` (no confirmed hours yet), `429`.
+
+### GET /api/verify/certificates/{code}
+
+Who: public, no authentication (throttled). Verifies a certificate code and its HMAC signature. Only a masked name and service totals are exposed.
+
+Success (200, valid):
+
+```json
+{
+  "data": {
+    "valid": true,
+    "code": "K7M2QXP9TD4A",
+    "volunteer_name": "Juan D.",
+    "total_hours": "4.50",
+    "operations_count": 1,
+    "issued_at": "2026-12-11T10:30:00+08:00",
+    "issuer": "Barangay Santolan BDRRMC"
+  },
+  "message": "Certificate is valid."
+}
+```
+
+If the stored signature no longer matches the certificate contents, the response is `200` with `data.valid = false` and message `Certificate failed signature verification.` Unknown codes return `404` with `data.valid = false`.
+
+Errors: `404`, `429`.
 
 ### GET /api/admin/attendance
 
