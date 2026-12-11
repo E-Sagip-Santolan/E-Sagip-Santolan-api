@@ -19,6 +19,7 @@ use App\Http\Controllers\InternalCronController;
 use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\OperationCommunicationController;
 use App\Http\Controllers\OperationController;
+use App\Http\Controllers\OperationRecommendationController;
 use App\Http\Controllers\PasswordResetController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\ReportController;
@@ -121,6 +122,8 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
         Route::post('/operations/{id}/checkin-code/regenerate', [OperationController::class, 'regenerateCheckinCode'])
             ->whereNumber('id');
         Route::get('/operations/{id}/signups', [OperationController::class, 'signups'])->whereNumber('id');
+        Route::get('/operations/{id}/recommended-volunteers', [OperationRecommendationController::class, 'recommendedVolunteers'])
+            ->whereNumber('id');
         Route::delete('/operations/{id}/signups/{userId}', [OperationController::class, 'removeSignup'])
             ->whereNumber('id')
             ->whereNumber('userId');
@@ -175,6 +178,7 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
     });
 
     Route::middleware('approved_volunteer')->group(function () {
+        Route::get('/operations/recommended', [OperationRecommendationController::class, 'recommendedOperations']);
         Route::get('/volunteer/readiness-summary', [AnalyticsController::class, 'volunteerSummary']);
         Route::get('/field-reports', [FieldReportController::class, 'index']);
         Route::post('/field-reports', [FieldReportController::class, 'store']);
