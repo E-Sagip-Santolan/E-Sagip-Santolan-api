@@ -8,8 +8,10 @@ use App\Http\Controllers\AttendanceAdminController;
 use App\Http\Controllers\AttendanceController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\CommunityController;
+use App\Http\Controllers\CommunityMapController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\EmailVerificationController;
+use App\Http\Controllers\FieldReportController;
 use App\Http\Controllers\GoogleAuthController;
 use App\Http\Controllers\GuideController;
 use App\Http\Controllers\HealthController;
@@ -93,6 +95,8 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
     Route::middleware('operations.view')->group(function () {
         Route::get('/operations', [OperationController::class, 'index']);
         Route::get('/operations/{id}', [OperationController::class, 'show'])->whereNumber('id');
+        Route::get('/community/map', [CommunityMapController::class, 'index']);
+        Route::get('/field-reports/{id}/photo', [FieldReportController::class, 'photo'])->whereNumber('id');
     });
 
     Route::middleware('permission:operation_management')->group(function () {
@@ -110,6 +114,11 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
         Route::delete('/operations/{id}/signups/{userId}', [OperationController::class, 'removeSignup'])
             ->whereNumber('id')
             ->whereNumber('userId');
+        Route::get('/admin/field-reports', [FieldReportController::class, 'adminIndex']);
+        Route::post('/admin/field-reports/{id}/convert', [FieldReportController::class, 'convert'])
+            ->whereNumber('id');
+        Route::post('/admin/field-reports/{id}/triage', [FieldReportController::class, 'triage'])
+            ->whereNumber('id');
     });
 
     Route::middleware('permission:attendance_confirmation')->group(function () {
@@ -154,6 +163,10 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
 
     Route::middleware('approved_volunteer')->group(function () {
         Route::get('/volunteer/readiness-summary', [AnalyticsController::class, 'volunteerSummary']);
+        Route::get('/field-reports', [FieldReportController::class, 'index']);
+        Route::post('/field-reports', [FieldReportController::class, 'store']);
+        Route::post('/field-reports/{id}/upvote', [FieldReportController::class, 'toggleUpvote'])
+            ->whereNumber('id');
         Route::get('/community', [CommunityController::class, 'index']);
         Route::get('/evacuation-centers', [CommunityController::class, 'evacuationCenters']);
         Route::get('/emergency-contacts', [CommunityController::class, 'emergencyContacts']);

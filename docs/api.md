@@ -228,6 +228,14 @@ Every endpoint below can return `429`. Every protected endpoint can return `401`
 | PUT | `/api/admin/app-help-entries/{id}` | Active admin with `community_publishing`, or `superadmin` | Update an app-help entry |
 | DELETE | `/api/admin/app-help-entries/{id}` | Active admin with `community_publishing`, or `superadmin` | Delete an app-help entry |
 | GET | `/api/community` | Approved active volunteer | List published community items |
+| GET | `/api/community/map` | Approved active volunteer, active admin with `operation_management`, or `superadmin` | Get static-coordinate Santolan zone pins with active ops, urgent reports, and evacuation centers |
+| GET | `/api/field-reports` | Approved active volunteer | List non-emergency lingering post-disaster rehab reports |
+| POST | `/api/field-reports` | Approved active volunteer | Submit a non-emergency lingering post-disaster rehab report (`flood` or `fire`) |
+| POST | `/api/field-reports/{id}/upvote` | Approved active volunteer | Toggle `+1` upvote on a field report |
+| GET | `/api/field-reports/{id}/photo` | Approved active volunteer, active admin with `operation_management`, or `superadmin` | Stream decrypted photo attached to a field report |
+| GET | `/api/admin/field-reports` | Active admin with `operation_management`, or `superadmin` | List all field reports for triage |
+| POST | `/api/admin/field-reports/{id}/convert` | Active admin with `operation_management`, or `superadmin` | 1-click convert a pending field report into a scheduled operation |
+| POST | `/api/admin/field-reports/{id}/triage` | Active admin with `operation_management`, or `superadmin` | Mark a pending field report as `referred_lgu` or `out_of_scope` |
 | GET | `/api/evacuation-centers` | Approved active volunteer | List evacuation centers |
 | GET | `/api/emergency-contacts` | Approved active volunteer | List emergency contacts |
 | GET | `/api/preparedness-tips` | Approved active volunteer | List preparedness tips |
