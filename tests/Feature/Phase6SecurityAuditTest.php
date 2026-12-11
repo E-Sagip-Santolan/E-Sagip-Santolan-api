@@ -46,6 +46,7 @@ class Phase6SecurityAuditTest extends TestCase
             'POST api/me/email-verification/verify' => ['throttle:api', 'throttle:email-verification-verify'],
             'POST api/guide/ask' => ['throttle:api', 'throttle:guide'],
             'POST api/operations/scan-paper' => ['throttle:api', 'throttle:10,1'],
+            'POST api/operations/{id}/messages' => ['throttle:api', 'throttle:30,1'],
         ];
 
         $routesMissingAuth = [];

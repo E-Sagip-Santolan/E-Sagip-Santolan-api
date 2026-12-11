@@ -210,4 +210,30 @@ class Operation extends Model
 
         return null;
     }
+
+    public function updates(): HasMany
+    {
+        return $this->hasMany(OperationUpdate::class);
+    }
+
+    public function messages(): HasMany
+    {
+        return $this->hasMany(OperationMessage::class);
+    }
+
+    /**
+     * Operation team chat locks read-only once completed, cancelled, archived, or past ends_at.
+     */
+    public function isCommunicationLocked(): bool
+    {
+        if ($this->isArchived()) {
+            return true;
+        }
+
+        if ($this->status !== self::STATUS_SCHEDULED) {
+            return true;
+        }
+
+        return $this->ends_at !== null && $this->ends_at->lte(now());
+    }
 }
