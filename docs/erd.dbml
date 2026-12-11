@@ -240,3 +240,16 @@ Table password_reset_codes {
     (user_id, expires_at)
   }
 }
+
+Table volunteer_certificates {
+  id bigint [pk, increment]
+  user_id bigint [not null, ref: > users.id]
+  code varchar(32) [unique, not null, note: 'Public verification code']
+  total_hours decimal(8,2) [not null]
+  operations_count int [not null]
+  issued_at timestamp [not null]
+  hmac_signature varchar(64) [not null, note: 'HMAC-SHA256 over code, user_id, hours, operations_count, issued_at']
+  indexes {
+    (user_id, issued_at)
+  }
+}

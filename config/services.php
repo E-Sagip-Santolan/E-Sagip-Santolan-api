@@ -52,4 +52,8 @@ return [
         'secret' => env('CRON_SECRET'),
     ],
 
+    'certificates' => [
+        'hmac_secret' => env('CERTIFICATE_HMAC_SECRET'),
+    ],
+
 ];

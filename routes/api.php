@@ -19,6 +19,7 @@ use App\Http\Controllers\PasswordResetController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\ReportController;
 use App\Http\Controllers\SkillController;
+use App\Http\Controllers\VolunteerCertificateController;
 use App\Http\Controllers\VolunteerController;
 use App\Http\Controllers\ZoneController;
 use Illuminate\Support\Facades\Route;
@@ -29,6 +30,10 @@ Route::post('/internal/purge-expired-data', [InternalCronController::class, 'pur
     ->middleware('throttle:internal-cron');
 
 Route::get('/skills', [SkillController::class, 'index'])
+    ->middleware('throttle:api');
+
+Route::get('/verify/certificates/{code}', [VolunteerCertificateController::class, 'verify'])
+    ->where('code', '[A-Za-z0-9]{8,32}')
     ->middleware('throttle:api');
 
 Route::get('/zones', [ZoneController::class, 'index'])
@@ -161,6 +166,9 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
         Route::post('/operations/{id}/checkout', [AttendanceController::class, 'checkout'])
             ->whereNumber('id');
         Route::get('/me/attendance', [AttendanceController::class, 'history']);
+        Route::get('/me/digital-id', [VolunteerCertificateController::class, 'digitalId']);
+        Route::get('/me/certificates', [VolunteerCertificateController::class, 'index']);
+        Route::post('/me/certificates', [VolunteerCertificateController::class, 'store']);
         Route::post('/guide/ask', [GuideController::class, 'ask'])
             ->middleware('throttle:guide');
     });
