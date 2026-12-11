@@ -51,7 +51,7 @@ class PurgeExpiredDataCommand extends Command
         $prefix = $dryRun ? '[DRY RUN] ' : '';
 
         $this->line("{$prefix}Expired valid IDs purged (>".self::ID_RETENTION_DAYS." days): {$counts['id_documents']}");
-        $this->line("{$prefix}Soft-deleted volunteers anonymized (>".User::SOFT_DELETE_RECOVERY_DAYS." days): {$counts['anonymized_volunteers']}");
+        $this->line("{$prefix}Soft-deleted volunteers archived (>".User::SOFT_DELETE_RECOVERY_DAYS." days): {$counts['archived_deleted_volunteers']}");
         $this->line("{$prefix}Inactive volunteers archived (>".self::INACTIVITY_ARCHIVE_MONTHS." months): {$counts['archived_volunteers']}");
         $this->line("{$prefix}Completed/cancelled operations archived (>".self::OPERATION_ARCHIVE_DAYS." days): {$counts['archived_operations']}");
         $this->line("{$prefix}Activity logs deleted (>".self::ACTIVITY_LOG_RETENTION_YEARS." years): {$counts['deleted_activity_logs']}");
@@ -73,8 +73,8 @@ class PurgeExpiredDataCommand extends Command
     private function collectDryRunCounts(Carbon $now): array
     {
         return [
-            'id_documents' => $this->expiredIdProfilesQuery($now)->count(),
-            'anonymized_volunteers' => $this->expiredSoftDeletedVolunteersQuery($now)->count(),
+            'id_documents' => 0,
+            'archived_deleted_volunteers' => $this->expiredSoftDeletedVolunteersQuery($now)->count(),
             'archived_volunteers' => $this->sleepingVolunteersQuery($now)->count(),
             'archived_operations' => $this->archivableOperationsQuery($now)->count(),
             'deleted_activity_logs' => $this->expiredActivityLogsQuery($now)->count(),
@@ -82,25 +82,27 @@ class PurgeExpiredDataCommand extends Command
     }
 
     /**
-     * Apply all five retention rules inside a single transaction and log numeric counts only.
+     * Apply archive-only retention rules inside a single transaction (no volunteer/operation data purge).
      *
      * @return array<string, int>
      */
     private function applyRetentionRules(Carbon $now): array
     {
-        $idDocumentsCount = $this->expiredIdProfilesQuery($now)->update([
-            'id_document_data' => null,
-            'id_document_mime' => null,
-            'id_document_size' => null,
-            'id_document_uploaded_at' => null,
-        ]);
+        // Archive-only policy: valid IDs are retained encrypted (admin access is restricted after 30 days).
+        $idDocumentsCount = 0;
 
-        $anonymizedCount = 0;
+        $archivedDeletedCount = 0;
         $this->expiredSoftDeletedVolunteersQuery($now)
-            ->chunkById(100, function ($volunteers) use (&$anonymizedCount): void {
+            ->chunkById(100, function ($volunteers) use ($now, &$archivedDeletedCount): void {
                 foreach ($volunteers as $volunteer) {
-                    $volunteer->anonymizePersonalData();
-                    $anonymizedCount++;
+                    $volunteer->forceFill([
+                        'archived_at' => $now,
+                        'archive_reason' => 'deactivated_60d',
+                        'is_active' => false,
+                    ])->save();
+
+                    $volunteer->tokens()->delete();
+                    $archivedDeletedCount++;
                 }
             }, 'id');
 
@@ -127,17 +129,17 @@ class PurgeExpiredDataCommand extends Command
         $deletedLogsCount = $this->expiredActivityLogsQuery($now)->delete();
 
         $counts = [
-            'id_documents' => (int) $idDocumentsCount,
-            'anonymized_volunteers' => $anonymizedCount,
+            'id_documents' => $idDocumentsCount,
+            'archived_deleted_volunteers' => $archivedDeletedCount,
             'archived_volunteers' => $archivedVolunteersCount,
             'archived_operations' => (int) $archivedOperationsCount,
             'deleted_activity_logs' => (int) $deletedLogsCount,
         ];
 
         $details = sprintf(
-            'Retention purge summary: id_documents=%d, anonymized_volunteers=%d, archived_volunteers=%d, archived_operations=%d, deleted_activity_logs=%d.',
+            'Retention archive summary: id_documents=%d, archived_deleted_volunteers=%d, archived_volunteers=%d, archived_operations=%d, deleted_activity_logs=%d.',
             $counts['id_documents'],
-            $counts['anonymized_volunteers'],
+            $counts['archived_deleted_volunteers'],
             $counts['archived_volunteers'],
             $counts['archived_operations'],
             $counts['deleted_activity_logs'],
@@ -200,6 +202,7 @@ class PurgeExpiredDataCommand extends Command
             ->where('role', User::ROLE_VOLUNTEER)
             ->whereNotNull('deleted_at')
             ->where('deleted_at', '<=', $cutoff)
+            ->whereNull('archived_at')
             ->whereNull('anonymized_at');
     }
 

@@ -29,7 +29,12 @@ class UpdateAdminRequest extends FormRequest
     {
         return [
             'name' => InputRules::personName(required: false),
+            'first_name' => InputRules::personNamePart(required: false),
+            'last_name' => InputRules::personNamePart(required: false),
+            'middle_name' => InputRules::personNamePart(required: false),
+            'name_extension' => InputRules::nameExtension(),
             'role' => ['sometimes', 'string', Rule::in([User::ROLE_ADMIN, User::ROLE_SUPERADMIN])],
+            'rbac_preset' => ['sometimes', 'nullable', 'string', Rule::in(AdminPermission::PRESET_KEYS)],
             'permissions' => ['sometimes', 'array'],
             'permissions.*' => ['string', Rule::in(AdminPermission::ALL)],
             'is_active' => ['sometimes', 'boolean'],
@@ -55,6 +60,24 @@ class UpdateAdminRequest extends FormRequest
                     'current_password',
                     'Your current password is incorrect.',
                 );
+            }
+
+            $preset = $this->input('rbac_preset');
+            if (is_string($preset)
+                && $preset !== ''
+                && $preset !== AdminPermission::PRESET_CUSTOM
+                && $this->has('permissions')) {
+                $expected = AdminPermission::PRESETS[$preset] ?? [];
+                $submitted = array_values(array_unique((array) $this->input('permissions', [])));
+                sort($expected);
+                sort($submitted);
+
+                if ($submitted !== $expected) {
+                    $validator->errors()->add(
+                        'permissions',
+                        'Permissions are fixed for the selected RBAC preset. Choose "custom" to customize permissions.',
+                    );
+                }
             }
         });
     }

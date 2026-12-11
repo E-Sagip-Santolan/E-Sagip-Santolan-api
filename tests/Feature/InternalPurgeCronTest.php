@@ -84,8 +84,8 @@ class InternalPurgeCronTest extends TestCase
             ]);
 
         $profile = $volunteer->volunteerProfile()->firstOrFail();
-        $this->assertNull($profile->id_document_data);
-        $this->assertNull($profile->id_document_uploaded_at);
+        $this->assertNotNull($profile->id_document_data);
+        $this->assertNotNull($profile->id_document_uploaded_at);
 
         $this->assertDatabaseHas('activity_logs', [
             'action' => 'data_retention_purge',

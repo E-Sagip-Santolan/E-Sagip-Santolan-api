@@ -70,13 +70,13 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
     Route::post('/logout-all', [AuthController::class, 'logoutAll']);
     Route::get('/me', [ProfileController::class, 'show']);
     Route::post('/me/change-password', [ProfileController::class, 'changePassword']);
+    Route::post('/me/email-verification/send', [EmailVerificationController::class, 'send'])
+        ->middleware('throttle:email-verification-send');
+    Route::post('/me/email-verification/verify', [EmailVerificationController::class, 'verify'])
+        ->middleware('throttle:email-verification-verify');
 
     Route::middleware('password_changed')->group(function () {
         Route::put('/me', [ProfileController::class, 'update']);
-        Route::post('/me/email-verification/send', [EmailVerificationController::class, 'send'])
-            ->middleware('throttle:email-verification-send');
-        Route::post('/me/email-verification/verify', [EmailVerificationController::class, 'verify'])
-            ->middleware('throttle:email-verification-verify');
         Route::post('/me/google/link', [GoogleAuthController::class, 'link']);
         Route::post('/me/resubmit', [ProfileController::class, 'resubmit']);
         Route::post('/me/deactivate', [ProfileController::class, 'deactivate']);
@@ -207,6 +207,7 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
         Route::get('/volunteers', [VolunteerController::class, 'index']);
         Route::get('/volunteers/summary', [VolunteerController::class, 'summary']);
         Route::get('/volunteers/{id}/id-document', [VolunteerController::class, 'idDocument'])->whereNumber('id');
+        Route::get('/volunteers/{id}/selfie', [VolunteerController::class, 'selfie'])->whereNumber('id');
         Route::post('/volunteers/{id}/approve', [VolunteerController::class, 'approve'])->whereNumber('id');
         Route::post('/volunteers/{id}/reject', [VolunteerController::class, 'reject'])->whereNumber('id');
         Route::post('/volunteers/{id}/archive', [VolunteerController::class, 'archive'])->whereNumber('id');

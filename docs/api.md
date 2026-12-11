@@ -163,10 +163,14 @@ Every endpoint below can return `429`. Every protected endpoint can return `401`
 | POST | `/api/me/email-verification/verify` | Any logged-in user | Verify email with 6-digit OTP and set `email_verified_at` — logs `email_verified` with IP |
 | POST | `/api/me/google/link` | Active volunteer | Link a Google account (`google_id`) to the signed-in volunteer — logs `google_linked` with IP |
 | POST | `/api/me/resubmit` | Rejected active volunteer | Update registration details/ID and resubmit for approval (`status: pending`) |
-| POST | `/api/me/deactivate` | Active volunteer | Self-deactivate / soft-delete own account (60-day recovery window) — logs action with IP |
+| POST | `/api/me/deactivate` | Active volunteer | Self-deactivate / soft-delete own account (archive-only retention) — logs action with IP |
+| GET | `/api/notifications` | Any logged-in user | List caller's in-app notifications with `unread_count` |
+| POST | `/api/notifications/{id}/read` | Any logged-in user | Mark one notification as read |
+| POST | `/api/notifications/read-all` | Any logged-in user | Mark all caller notifications as read |
 | GET | `/api/volunteers` | Admin with `volunteer_approvals`, or `superadmin` | List and filter volunteers (includes contact details & `has_valid_id`) |
 | GET | `/api/volunteers/summary` | Admin with `volunteer_approvals`, or `superadmin` | Volunteer counts by status |
-| GET | `/api/volunteers/{id}/id-document` | Admin with `volunteer_approvals`, or `superadmin` | Stream volunteer's private valid ID image — logs `volunteer_id_viewed` with IP |
+| GET | `/api/volunteers/{id}/id-document` | Admin with `volunteer_approvals`, or `superadmin` | Stream volunteer's private valid ID image (30-day admin window; superadmin anytime) — logs `volunteer_id_viewed` with IP |
+| GET | `/api/volunteers/{id}/selfie` | Admin with `volunteer_approvals`, or `superadmin` | Stream volunteer's private selfie photo for side-by-side ID comparison (30-day admin window; superadmin anytime) — logs `volunteer_selfie_viewed` with IP |
 | POST | `/api/volunteers/{id}/approve` | Admin with `volunteer_approvals`, or `superadmin` | Approve a pending volunteer — logs action with IP |
 | POST | `/api/volunteers/{id}/reject` | Admin with `volunteer_approvals`, or `superadmin` | Reject a pending volunteer (reason optional) — logs action with IP |
 | POST | `/api/volunteers/{id}/archive` | Admin with `volunteer_approvals`, or `superadmin` | Archive a volunteer account and revoke active tokens — logs action with IP |
@@ -1094,6 +1098,8 @@ Errors: `401`, `403`, `429`.
 
 ### GET /api/volunteers/{id}/id-document
 
+Who: `admin` with `volunteer_approvals` (within **30 days** of approval/rejection), or `superadmin` (anytime). Regular admins receive `403` once 30 days have passed since decision. Streams the decrypted private ID image (`Cache-Control: private, no-store`) and logs `volunteer_id_viewed`.
+
 Who: `admin` with `volunteer_approvals`, or `superadmin`. Decrypts and streams the volunteer's AES-256 encrypted valid ID image (`image/jpeg` or `image/png`) with `Cache-Control: no-store, private` and writes an `activity_logs` entry (`action: "volunteer_id_viewed"`, `module: "volunteers"`) including the request IP address. Volunteers and unauthorized admins receive `403`.
 
 Success (200): Raw binary image (`Content-Type: image/jpeg` or `image/png`).
@@ -1259,7 +1265,7 @@ Errors: `401`, `403`, `429`.
 
 ### POST /api/admins
 
-Who: `superadmin` only. This is the only API endpoint that creates admin accounts (the first Superadmin is created via Artisan command). Sets `must_change_password = true` so newly provisioned admins change their temporary password on first sign-in. When `role` is `"superadmin"`, `current_password` is required to confirm the superadmin's identity. Writes an `activity_logs` entry (`action: "admin_created"`, `module: "admins"`) including the IP address.
+Who: `superadmin` only. This is the only API endpoint that creates admin accounts (the first Superadmin is created via Artisan command). Supports structured name fields (`first_name`, `last_name`, optional `middle_name`, optional `name_extension`) or legacy `name`. Supports fixed `rbac_preset` (`volunteer_approvals_officer`, `operations_coordinator`, `attendance_officer`, `content_officer`, `reports_auditor`, `full_admin`, or `custom`); non-`custom` presets lock permissions server-side. If `password` is omitted, a random 12-character temporary password is generated and emailed to the admin via Brevo alongside 6-digit OTP verification instructions (`must_change_password = true`). When `role` is `"superadmin"`, `current_password` is required to confirm the superadmin's identity. Writes an `activity_logs` entry (`action: "admin_created"`, `module: "admins"`) including the IP address.
 
 Request:
 
@@ -1303,7 +1309,7 @@ Errors:
 
 ### PUT /api/admins/{id}
 
-Who: `superadmin` only. Updates only the fields sent (`name`, `role`, `permissions`, `is_active`). When changing the target user's `role` or effective `permissions`, `current_password` (the superadmin's own password) is required for confirmation (`422` if missing or wrong). Writes an `activity_logs` entry (`action: "admin_updated"`, `module: "admins"`) including the IP address.
+Who: `superadmin` only. Updates only the fields sent (`name`, `first_name`, `last_name`, `middle_name`, `name_extension`, `role`, `rbac_preset`, `permissions`, `is_active`). Non-`custom` presets lock permissions server-side. When changing the target user's `role` or effective `permissions`, `current_password` (the superadmin's own password) is required for confirmation (`422` if missing or wrong). Writes an `activity_logs` entry (`action: "admin_updated"`, `module: "admins"`) including the IP address.
 
 Request:
 

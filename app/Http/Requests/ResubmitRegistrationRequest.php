@@ -59,6 +59,10 @@ class ResubmitRegistrationRequest extends FormRequest
 
         return [
             'name' => InputRules::personName(required: false),
+            'first_name' => InputRules::personNamePart(required: false),
+            'last_name' => InputRules::personNamePart(required: false),
+            'middle_name' => InputRules::personNamePart(required: false),
+            'name_extension' => InputRules::nameExtension(),
             'contact_number' => InputRules::phone(required: false),
             'address_area' => ['sometimes', 'string', 'max:255'],
             // Use Asia/Manila so residents turning 18 today are accepted even when UTC is still yesterday.
@@ -74,6 +78,7 @@ class ResubmitRegistrationRequest extends FormRequest
                 'mimes:jpg,jpeg,png',
                 'max:5120',
             ],
+            'selfie' => ['sometimes', 'nullable', 'file', 'mimes:jpg,jpeg,png', 'max:5120'],
         ];
     }
 

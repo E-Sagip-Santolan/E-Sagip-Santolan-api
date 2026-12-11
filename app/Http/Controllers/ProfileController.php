@@ -41,8 +41,9 @@ class ProfileController extends Controller
         $data = $request->validated();
 
         DB::transaction(function () use ($user, $data) {
-            if (array_key_exists('name', $data)) {
-                $user->update(['name' => trim($data['name'])]);
+            $nameUpdates = User::resolveNameAttributes($data, $user);
+            if ($nameUpdates !== []) {
+                $user->update($nameUpdates);
             }
 
             if ($user->isVolunteer() && $user->volunteerProfile) {
@@ -92,8 +93,9 @@ class ProfileController extends Controller
 
         $data = $request->validated();
         $idFile = $request->file('valid_id');
+        $selfieFile = $request->file('selfie');
 
-        $response = DB::transaction(function () use ($request, $caller, $data, $idFile): ?JsonResponse {
+        $response = DB::transaction(function () use ($request, $caller, $data, $idFile, $selfieFile): ?JsonResponse {
             $user = User::query()->lockForUpdate()->find($caller->id);
 
             if (! $user || $user->status !== User::STATUS_REJECTED) {
@@ -102,15 +104,12 @@ class ProfileController extends Controller
                 ], 409);
             }
 
-            $userUpdates = [
+            $userUpdates = array_merge([
                 'status' => User::STATUS_PENDING,
                 'rejection_reason' => null,
+                'rejection_reasons' => null,
                 'approved_at' => null,
-            ];
-
-            if (array_key_exists('name', $data)) {
-                $userUpdates['name'] = trim($data['name']);
-            }
+            ], User::resolveNameAttributes($data, $user));
 
             $user->update($userUpdates);
 
@@ -139,6 +138,13 @@ class ProfileController extends Controller
                 $profileFields['id_document_mime'] = $idFile->getMimeType() ?: 'image/jpeg';
                 $profileFields['id_document_size'] = (int) $idFile->getSize();
                 $profileFields['id_document_uploaded_at'] = now();
+            }
+
+            if ($selfieFile !== null) {
+                $profileFields['selfie_data'] = VolunteerProfile::encryptDocumentBinary($selfieFile->get());
+                $profileFields['selfie_mime'] = $selfieFile->getMimeType() ?: 'image/jpeg';
+                $profileFields['selfie_size'] = (int) $selfieFile->getSize();
+                $profileFields['selfie_uploaded_at'] = now();
             }
 
             if ($user->volunteerProfile) {
