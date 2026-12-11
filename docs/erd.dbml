@@ -44,7 +44,11 @@ Table volunteer_profiles {
   birthdate date [not null]
   is_resident boolean [not null]
   availability varchar [not null, default: 'available', note: 'available, unavailable or on_operation']
+  standby_enabled boolean [not null, default: false]
   training text
+  go_bag_checked_items json
+  go_bag_updated_at timestamp
+  readiness_tier varchar(32) [not null, default: 'basic', note: 'basic, field_ready or rapid_responder']
   id_document_data text [note: 'Base64-encoded valid ID image (JPG/PNG, max 5 MB), admin-only']
   id_document_mime varchar(50)
   id_document_size int
@@ -335,5 +339,40 @@ Table volunteer_certificates {
   hmac_signature varchar(64) [not null, note: 'HMAC-SHA256 over code, user_id, hours, operations_count, issued_at']
   indexes {
     (user_id, issued_at)
+  }
+}
+
+Table training_modules {
+  id bigint [pk, increment]
+  slug varchar(100) [unique, not null]
+  title varchar(255) [not null]
+  hazard_type varchar(32) [not null, default: 'general', note: 'flood, fire or general']
+  duration_minutes smallint [not null, default: 4]
+  summary varchar(500) [not null]
+  lesson_points json [not null]
+  quiz_questions json [not null]
+  passing_score smallint [not null, default: 75]
+  is_active boolean [not null, default: true]
+  sort_order smallint [not null, default: 0]
+  created_at timestamp
+  updated_at timestamp
+  indexes {
+    (is_active, sort_order)
+    hazard_type
+  }
+}
+
+Table training_completions {
+  id bigint [pk, increment]
+  user_id bigint [not null, ref: > users.id]
+  training_module_id bigint [not null, ref: > training_modules.id]
+  score_percent smallint [not null]
+  passed boolean [not null, default: false]
+  attempts int [not null, default: 1]
+  passed_at timestamp
+  last_attempt_at timestamp [not null]
+  indexes {
+    (user_id, training_module_id) [unique]
+    (user_id, passed)
   }
 }

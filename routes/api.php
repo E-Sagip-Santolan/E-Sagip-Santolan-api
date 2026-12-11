@@ -26,6 +26,7 @@ use App\Http\Controllers\ReportController;
 use App\Http\Controllers\SkillController;
 use App\Http\Controllers\VolunteerCertificateController;
 use App\Http\Controllers\VolunteerController;
+use App\Http\Controllers\VolunteerReadinessController;
 use App\Http\Controllers\ZoneController;
 use Illuminate\Support\Facades\Route;
 
@@ -199,6 +200,11 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
         Route::get('/me/digital-id', [VolunteerCertificateController::class, 'digitalId']);
         Route::get('/me/certificates', [VolunteerCertificateController::class, 'index']);
         Route::post('/me/certificates', [VolunteerCertificateController::class, 'store']);
+        Route::get('/me/readiness', [VolunteerReadinessController::class, 'show']);
+        Route::patch('/me/readiness', [VolunteerReadinessController::class, 'update']);
+        Route::get('/training-modules', [VolunteerReadinessController::class, 'indexModules']);
+        Route::get('/training-modules/{id}', [VolunteerReadinessController::class, 'showModule'])->whereNumber('id');
+        Route::post('/training-modules/{id}/quiz', [VolunteerReadinessController::class, 'submitQuiz'])->whereNumber('id');
         Route::post('/guide/ask', [GuideController::class, 'ask'])
             ->middleware('throttle:guide');
     });

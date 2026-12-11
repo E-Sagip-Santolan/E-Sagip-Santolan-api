@@ -14,6 +14,7 @@ class ReadinessAnalyticsService
 {
     public function __construct(
         private readonly OpenMeteoClient $openMeteo,
+        private readonly VolunteerReadinessService $readinessService,
     ) {}
 
     /**
@@ -61,8 +62,15 @@ class ReadinessAnalyticsService
             })
             ->count();
 
+        $readinessState = $this->readinessService->syncAndBuildPayload($volunteer);
+
         return [
             'availability' => $volunteer->volunteerProfile?->availability ?? VolunteerProfile::AVAILABILITY_AVAILABLE,
+            'standby_enabled' => $readinessState['standby_enabled'],
+            'readiness_tier' => $readinessState['readiness_tier'],
+            'readiness_tier_label' => $readinessState['readiness_tier_label'],
+            'go_bag_completion_percent' => $readinessState['go_bag']['completion_percent'],
+            'passed_trainings_count' => $readinessState['training_progress']['passed_count'],
             'skills_count' => $volunteer->skills()->count(),
             'completed_operations_count' => $confirmedAttendances->count(),
             'confirmed_hours' => $confirmedHours,
@@ -77,17 +85,25 @@ class ReadinessAnalyticsService
      */
     private function buildVolunteerReadiness(): array
     {
-        $counts = VolunteerProfile::query()
+        $baseQuery = VolunteerProfile::query()
             ->whereHas('user', function (Builder $q): void {
                 $q->where('role', User::ROLE_VOLUNTEER)
                     ->where('status', User::STATUS_APPROVED)
                     ->where('is_active', true)
                     ->whereNull('archived_at')
                     ->whereNull('deleted_at');
-            })
+            });
+
+        $counts = (clone $baseQuery)
             ->selectRaw('availability, COUNT(*) as total')
             ->groupBy('availability')
             ->pluck('total', 'availability');
+
+        $standbyCount = (clone $baseQuery)->where('standby_enabled', true)->count();
+        $tierCounts = (clone $baseQuery)
+            ->selectRaw('readiness_tier, COUNT(*) as total')
+            ->groupBy('readiness_tier')
+            ->pluck('total', 'readiness_tier');
 
         $available = (int) ($counts[VolunteerProfile::AVAILABILITY_AVAILABLE] ?? 0);
         $onOperation = (int) ($counts[VolunteerProfile::AVAILABILITY_ON_OPERATION] ?? 0);
@@ -98,6 +114,12 @@ class ReadinessAnalyticsService
             'available' => $available,
             'on_operation' => $onOperation,
             'unavailable' => $unavailable,
+            'standby_enabled' => $standbyCount,
+            'tiers' => [
+                'basic' => (int) ($tierCounts[VolunteerProfile::TIER_BASIC] ?? 0),
+                'field_ready' => (int) ($tierCounts[VolunteerProfile::TIER_FIELD_READY] ?? 0),
+                'rapid_responder' => (int) ($tierCounts[VolunteerProfile::TIER_RAPID_RESPONDER] ?? 0),
+            ],
             'total_approved' => $total,
             'readiness_rate_percent' => $total > 0 ? round(($available / $total) * 100, 1) : 0.0,
         ];
