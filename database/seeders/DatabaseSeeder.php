@@ -11,6 +11,7 @@ class DatabaseSeeder extends Seeder
         $this->call([
             SkillSeeder::class,
             TrainingModuleSeeder::class,
+            CmsSettingSeeder::class,
             TestDataSeeder::class,
         ]);
     }

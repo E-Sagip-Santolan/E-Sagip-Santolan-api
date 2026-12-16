@@ -3242,3 +3242,65 @@ Errors (`GET` and `POST`):
 | 401 | `{ "message": "Unauthenticated." }` |
 | 403 | `{ "message": "You do not have access to this action." }` (volunteer or inactive admin) |
 | 422 | `{ "message": "The given data was invalid.", "errors": { "message": ["The message field is required."] } }` (`POST` when missing, blank, or > 1000 chars) |
+
+---
+
+## 9. Superadmin CMS Settings
+
+### `GET /api/app-config`
+
+Public endpoint returning non-sensitive CMS configuration grouped by `branding`, `letters`, `legal`, and `rules` for mobile and web startup.
+
+Success (`200 OK`):
+
+```json
+{
+  "data": {
+    "branding": {
+      "org_name": "Barangay Santolan BDRRMC",
+      "app_tagline": "Where Help Meets Hope",
+      "org_address": "Barangay Santolan Hall, Pasig City",
+      "org_hotline": "(02) 8551 5409",
+      "primary_color": "#246BFD"
+    },
+    "letters": {
+      "certificate_title": "Service-Hour E-Certificate"
+    },
+    "legal": {
+      "privacy_notice_en": "..."
+    },
+    "rules": {
+      "min_volunteer_age": 18,
+      "id_retention_days": 30
+    }
+  },
+  "message": "OK"
+}
+```
+
+### `GET /api/admin/cms`
+
+Lists all CMS setting rows (`key`, `group`, `label`, `value`, `value_type`, `updated_at`) for the Superadmin CMS editor. Strictly `role:superadmin`.
+
+### `PUT /api/admin/cms`
+
+Updates one or more CMS settings in a transaction and writes an `activity_logs` entry (`action: cms_updated`, `module: system`). Strictly `role:superadmin`.
+
+Request:
+
+```json
+{
+  "settings": [
+    { "key": "org_name", "value": "Philippine Red Cross - Marikina Chapter" },
+    { "key": "primary_color", "value": "#DC2626" }
+  ]
+}
+```
+
+Errors (`GET` / `PUT /api/admin/cms`):
+
+| Code | Meaning |
+|---|---|
+| 401 | `{ "message": "Unauthenticated." }` |
+| 403 | `{ "message": "You do not have access to this action." }` (volunteer or regular admin) |
+| 422 | `{ "message": "The given data was invalid.", "errors": { ... } }` (unknown key, invalid hex color, or out-of-range integer) |
