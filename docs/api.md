@@ -3182,3 +3182,63 @@ Errors:
 1. Should the daily per-user (`30/day`) and global (`300/day`) limits reset at midnight `Asia/Manila`? Recommended default: yes.
 2. Should `contacts` be populated for both `urgent: true` and `source: "fallback"`, and `[]` otherwise? Recommended default: yes (so normal answers stay clean and urgent/fallback replies surface 911 and BDRRMC numbers).
 3. When the global daily cap is hit or the Gemini key is blank and content matches, return the top matched tip/help entry with `source: "keyword"` (and the fixed fallback message with `source: "fallback"` when nothing matches).
+
+---
+
+## 8. Internal Admin Coordinator Chat
+
+### `GET /api/admin/chats`
+
+Returns the latest 50 internal admin coordinator chat messages ordered chronologically. Requires an active `admin` or `superadmin` session.
+
+Success (`200 OK`):
+
+```json
+{
+  "data": [
+    {
+      "id": 1,
+      "sender_name": "Pedro Bangkal",
+      "sender_role": "Superadmin",
+      "message": "Team reminder: verify volunteer valid IDs before Saturday's clearing.",
+      "created_at": "2026-12-16T08:30:00+08:00"
+    }
+  ],
+  "message": "OK"
+}
+```
+
+### `POST /api/admin/chats`
+
+Posts a new message to the internal admin coordinator chat. Requires an active `admin` or `superadmin` session.
+
+Request:
+
+```json
+{
+  "message": "Evacuation center updates are now published."
+}
+```
+
+Success (`201 Created`):
+
+```json
+{
+  "data": {
+    "id": 2,
+    "sender_name": "Elena Santos",
+    "sender_role": "Admin",
+    "message": "Evacuation center updates are now published.",
+    "created_at": "2026-12-16T09:15:00+08:00"
+  },
+  "message": "Message sent to admin chat."
+}
+```
+
+Errors (`GET` and `POST`):
+
+| Code | Meaning |
+|---|---|
+| 401 | `{ "message": "Unauthenticated." }` |
+| 403 | `{ "message": "You do not have access to this action." }` (volunteer or inactive admin) |
+| 422 | `{ "message": "The given data was invalid.", "errors": { "message": ["The message field is required."] } }` (`POST` when missing, blank, or > 1000 chars) |
