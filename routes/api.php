@@ -8,6 +8,7 @@ use App\Http\Controllers\AnalyticsController;
 use App\Http\Controllers\AttendanceAdminController;
 use App\Http\Controllers\AttendanceController;
 use App\Http\Controllers\AuthController;
+use App\Http\Controllers\CmsController;
 use App\Http\Controllers\CommunityController;
 use App\Http\Controllers\CommunityMapController;
 use App\Http\Controllers\DashboardController;
@@ -45,6 +46,9 @@ Route::get('/verify/certificates/{code}', [VolunteerCertificateController::class
     ->middleware('throttle:api');
 
 Route::get('/zones', [ZoneController::class, 'index'])
+    ->middleware('throttle:api');
+
+Route::get('/app-config', [CmsController::class, 'publicConfig'])
     ->middleware('throttle:api');
 
 Route::post('/register', [AuthController::class, 'register'])
@@ -236,6 +240,8 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
 
     Route::middleware('role:superadmin')->group(function () {
         Route::get('/admins', [AdminController::class, 'index']);
+        Route::get('/admin/cms', [CmsController::class, 'index']);
+        Route::put('/admin/cms', [CmsController::class, 'update']);
         Route::post('/admins', [AdminController::class, 'store']);
         Route::put('/admins/{id}', [AdminController::class, 'update'])->whereNumber('id');
     });
