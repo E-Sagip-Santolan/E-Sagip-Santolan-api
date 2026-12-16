@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\ActivityLogController;
+use App\Http\Controllers\AdminChatController;
 use App\Http\Controllers\AdminCommunityController;
 use App\Http\Controllers\AdminController;
 use App\Http\Controllers\AnalyticsController;
@@ -86,7 +87,11 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
         Route::post('/notifications/{id}/read', [NotificationController::class, 'markRead'])->whereNumber('id');
         Route::post('/notifications/read-all', [NotificationController::class, 'markAllRead']);
 
-    Route::middleware('role:admin,superadmin')->get('/admin/dashboard', [DashboardController::class, 'index']);
+    Route::middleware('role:admin,superadmin')->group(function () {
+        Route::get('/admin/dashboard', [DashboardController::class, 'index']);
+        Route::get('/admin/chats', [AdminChatController::class, 'index']);
+        Route::post('/admin/chats', [AdminChatController::class, 'store']);
+    });
 
     Route::middleware('permission:reports_exports')->group(function () {
         Route::get('/admin/analytics/readiness', [AnalyticsController::class, 'adminReadiness']);
