@@ -6,9 +6,12 @@ use App\Http\Requests\CheckEmailRequest;
 use App\Http\Requests\LoginRequest;
 use App\Http\Requests\RegisterRequest;
 use App\Http\Resources\UserResource;
+use App\Models\ActivityLog;
 use App\Models\User;
 use App\Models\VolunteerProfile;
 use App\Services\ActivityLogger;
+use App\Services\GoogleIdTokenVerifier;
+use App\Services\LoginLockout;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -16,6 +19,10 @@ use Illuminate\Support\Facades\Hash;
 
 class AuthController extends Controller
 {
+    public function __construct(
+        private readonly LoginLockout $loginLockout,
+        private readonly GoogleIdTokenVerifier $googleIdTokenVerifier,
+    ) {}
     /**
      * Check whether an email address is available during registration step 1.
      */
@@ -42,22 +49,86 @@ class AuthController extends Controller
     public function register(RegisterRequest $request): JsonResponse
     {
         $data = $request->validated();
+        $email = strtolower(trim($data['email']));
+        $googleId = null;
+        $authProvider = User::AUTH_PROVIDER_LOCAL;
+        $emailVerifiedAt = null;
+
+        if ($request->filled('google_id_token')) {
+            $google = $this->googleIdTokenVerifier->verify((string) $data['google_id_token']);
+
+            if ($google === null) {
+                return response()->json([
+                    'message' => 'The given data was invalid.',
+                    'errors' => [
+                        'google_id_token' => ['Invalid or expired Google sign-in token.'],
+                    ],
+                ], 422);
+            }
+
+            if ($google['email'] !== $email) {
+                return response()->json([
+                    'message' => 'The given data was invalid.',
+                    'errors' => [
+                        'email' => ['Email must match the verified Google account.'],
+                    ],
+                ], 422);
+            }
+
+            if (User::query()->where('google_id', $google['google_id'])->exists()) {
+                return response()->json([
+                    'message' => 'The given data was invalid.',
+                    'errors' => [
+                        'google_id_token' => ['This Google account is already linked to another account.'],
+                    ],
+                ], 422);
+            }
+
+            $googleId = $google['google_id'];
+            $authProvider = User::AUTH_PROVIDER_GOOGLE;
+            $emailVerifiedAt = now();
+        }
+
         $idFile = $request->file('valid_id');
-        $idDocumentData = base64_encode($idFile->get());
+        $idDocumentData = VolunteerProfile::encryptDocumentBinary($idFile->get());
         $idDocumentMime = $idFile->getMimeType() ?: 'image/jpeg';
         $idDocumentSize = (int) $idFile->getSize();
 
-        $user = DB::transaction(function () use ($data, $idDocumentData, $idDocumentMime, $idDocumentSize) {
+        $selfieFile = $request->file('selfie');
+        $selfieData = $selfieFile ? VolunteerProfile::encryptDocumentBinary($selfieFile->get()) : null;
+        $selfieMime = $selfieFile ? ($selfieFile->getMimeType() ?: 'image/jpeg') : null;
+        $selfieSize = $selfieFile ? (int) $selfieFile->getSize() : null;
+        $selfieUploadedAt = $selfieFile ? now() : null;
+
+        $nameAttributes = User::resolveNameAttributes($data);
+
+        $user = DB::transaction(function () use (
+            $data,
+            $nameAttributes,
+            $email,
+            $googleId,
+            $authProvider,
+            $emailVerifiedAt,
+            $idDocumentData,
+            $idDocumentMime,
+            $idDocumentSize,
+            $selfieData,
+            $selfieMime,
+            $selfieSize,
+            $selfieUploadedAt,
+        ) {
             // Always force volunteer + pending on public sign-up.
-            $user = User::create([
-                'name' => trim($data['name']),
-                'email' => strtolower(trim($data['email'])),
+            $user = User::create(array_merge($nameAttributes, [
+                'email' => $email,
+                'email_verified_at' => $emailVerifiedAt,
+                'google_id' => $googleId,
+                'auth_provider' => $authProvider,
                 'password' => $data['password'],
                 'role' => User::ROLE_VOLUNTEER,
                 'status' => User::STATUS_PENDING,
                 'is_active' => true,
                 'last_login_at' => now(),
-            ]);
+            ]));
 
             $user->volunteerProfile()->create([
                 'contact_number' => trim($data['contact_number']),
@@ -70,6 +141,10 @@ class AuthController extends Controller
                 'id_document_mime' => $idDocumentMime,
                 'id_document_size' => $idDocumentSize,
                 'id_document_uploaded_at' => now(),
+                'selfie_data' => $selfieData,
+                'selfie_mime' => $selfieMime,
+                'selfie_size' => $selfieSize,
+                'selfie_uploaded_at' => $selfieUploadedAt,
             ]);
 
             if (! empty($data['skills'])) {
@@ -100,32 +175,23 @@ class AuthController extends Controller
      */
     public function login(LoginRequest $request): JsonResponse
     {
-        $user = $this->attemptCredentials($request->validated());
+        $credentials = $request->validated();
+        $email = strtolower(trim($credentials['email']));
+
+        if (($retryAfter = $this->loginLockout->secondsRemaining($email)) > 0) {
+            return $this->lockoutResponse($retryAfter);
+        }
+
+        $user = $this->attemptCredentials($credentials);
 
         if (! $user) {
+            $this->recordFailedLoginAttempt($request, $email);
+
             return response()->json(['message' => 'Invalid email or password.'], 401);
         }
 
-        if (! $user->isVolunteer()) {
-            return response()->json(['message' => 'Please use the admin portal to log in.'], 403);
-        }
-
-        if ($user->isAnonymized()) {
-            return response()->json(['message' => 'This account has been permanently deleted.'], 403);
-        }
-
-        if ($user->isSoftDeleted()) {
-            return response()->json([
-                'message' => 'This account is scheduled for deletion. Please contact BDRRMC within 60 days to restore it.',
-            ], 403);
-        }
-
-        if ($user->isArchived()) {
-            return response()->json(['message' => 'This account is archived. Please contact BDRRMC to reactivate.'], 403);
-        }
-
-        if (! $user->is_active) {
-            return response()->json(['message' => 'This account is disabled.'], 403);
+        if ($rejection = $user->volunteerSignInRejection()) {
+            return response()->json(['message' => $rejection['message']], $rejection['status']);
         }
 
         return $this->issueLoginResponse($request, $user, 'mobile', 'login', 'Volunteer signed in.');
@@ -138,6 +204,11 @@ class AuthController extends Controller
     {
         $credentials = $request->validated();
         $email = strtolower(trim($credentials['email']));
+
+        if (($retryAfter = $this->loginLockout->secondsRemaining($email)) > 0) {
+            return $this->lockoutResponse($retryAfter);
+        }
+
         $user = $this->attemptCredentials($credentials);
 
         if (! $user) {
@@ -147,6 +218,8 @@ class AuthController extends Controller
                 'auth',
                 "Failed admin sign-in attempt for {$email}.",
             );
+
+            $this->recordFailedLoginAttempt($request, $email);
 
             return response()->json(['message' => 'Invalid email or password.'], 401);
         }
@@ -193,6 +266,7 @@ class AuthController extends Controller
         string $action,
         string $details,
     ): JsonResponse {
+        $this->loginLockout->clear($user->email);
         $user->forceFill(['last_login_at' => now()])->save();
 
         $token = $user->createToken($tokenName)->plainTextToken;
@@ -214,6 +288,36 @@ class AuthController extends Controller
     }
 
     /**
+     * Record a failed sign-in attempt and write a login_locked audit row when threshold is reached.
+     */
+    private function recordFailedLoginAttempt(Request $request, string $email): void
+    {
+        if (! $this->loginLockout->recordFailure($email)) {
+            return;
+        }
+
+        $targetUserId = User::query()->where('email', $email)->value('id');
+        $minutes = $this->loginLockout->lockoutMinutes();
+
+        ActivityLog::record(
+            $targetUserId !== null ? (int) $targetUserId : null,
+            'login_locked',
+            'auth',
+            "Account temporarily locked for {$minutes} minute(s) after repeated failed sign-in attempts ({$email}).",
+            $request->ip(),
+        );
+    }
+
+    private function lockoutResponse(int $retryAfterSeconds): JsonResponse
+    {
+        $minutes = max(1, (int) ceil($retryAfterSeconds / 60));
+
+        return response()->json([
+            'message' => "Too many failed sign-in attempts. Please try again in {$minutes} minute(s).",
+        ], 429)->header('Retry-After', (string) $retryAfterSeconds);
+    }
+
+    /**
      * Revoke only the Sanctum token used in the current request.
      */
     public function logout(Request $request): JsonResponse
@@ -223,6 +327,34 @@ class AuthController extends Controller
         return response()->json([
             'data' => null,
             'message' => 'Logged out.',
+        ], 200);
+    }
+
+    /**
+     * Revoke all active Sanctum tokens for the authenticated user across every device.
+     */
+    public function logoutAll(Request $request): JsonResponse
+    {
+        $user = $request->user();
+
+        if (! $user instanceof User) {
+            return response()->json(['message' => 'Unauthenticated.'], 401);
+        }
+
+        $revokedCount = (int) $user->tokens()->delete();
+
+        ActivityLogger::log(
+            $user,
+            'logout_all',
+            'auth',
+            "Signed out from all devices ({$revokedCount} session(s) revoked).",
+        );
+
+        return response()->json([
+            'data' => [
+                'revoked_tokens' => $revokedCount,
+            ],
+            'message' => 'Logged out from all devices.',
         ], 200);
     }
 }

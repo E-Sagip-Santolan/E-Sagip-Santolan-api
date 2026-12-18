@@ -215,6 +215,33 @@ class DashboardTest extends TestCase
             ->assertJsonPath('message', 'You do not have access to this action.');
     }
 
+    public function test_dashboard_consolidates_operation_and_volunteer_queries(): void
+    {
+        $admin = $this->createUser(User::ROLE_ADMIN);
+        $pending = $this->createUser(User::ROLE_VOLUNTEER, User::STATUS_PENDING);
+        $skill = Skill::create(['name' => 'First Aid', 'category' => 'Medical']);
+        $pending->skills()->attach($skill);
+
+        $this->createOperation('Relief A', now()->subHour(), now()->addHours(3));
+
+        $this->actingAs($admin);
+
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+
+        $this->getJson('/api/admin/dashboard')
+            ->assertOk()
+            ->assertJsonPath('data.active_operations', 1)
+            ->assertJsonPath('data.pending_approvals', 1);
+
+        $queryCount = count(DB::getQueryLog());
+        DB::disableQueryLog();
+
+        // Consolidated: topOperations (1) + approvalQueue (1) + skills eager-load (1)
+        // + latestAlert (1) + volunteerCounts aggregate (1) + confirmedAttendance (1) = 6 queries.
+        $this->assertLessThanOrEqual(6, $queryCount);
+    }
+
     protected function tearDown(): void
     {
         Carbon::setTestNow();

@@ -50,7 +50,9 @@ return [
     |
     */
 
-    'expiration' => null,
+    'expiration' => ($ttl = env('SANCTUM_EXPIRATION_MINUTES', 10080)) !== null && $ttl !== ''
+        ? max(1, (int) $ttl)
+        : null,
 
     /*
     |--------------------------------------------------------------------------

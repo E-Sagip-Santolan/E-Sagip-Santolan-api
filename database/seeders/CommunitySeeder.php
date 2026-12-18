@@ -65,16 +65,22 @@ class CommunitySeeder extends Seeder
             [
                 'name' => 'Santolan Covered Court',
                 'address' => 'Evangelista St., Barangay Santolan, Pasig City',
+                'status' => 'open',
+                'capacity_summary' => 'Approx. 500 evacuees',
                 'notes' => 'Primary evacuation site and relief distribution hub.',
             ],
             [
                 'name' => 'Santolan Elementary School',
                 'address' => 'P. Burgos St., Barangay Santolan, Pasig City',
+                'status' => 'open',
+                'capacity_summary' => 'Approx. 950 evacuees',
                 'notes' => 'Classrooms open for families during heavy flooding.',
             ],
             [
                 'name' => 'Barangay Health Center',
                 'address' => 'Santolan Barangay Hall Compound, Pasig City',
+                'status' => 'standby',
+                'capacity_summary' => 'Priority shelter (seniors/infants)',
                 'notes' => 'First-aid station and priority shelter for seniors and infants.',
             ],
         ];
@@ -84,6 +90,8 @@ class CommunitySeeder extends Seeder
                 ['name' => $center['name']],
                 [
                     'address' => $center['address'],
+                    'status' => $center['status'],
+                    'capacity_summary' => $center['capacity_summary'],
                     'notes' => $center['notes'],
                     'updated_at' => $now,
                 ]
@@ -95,6 +103,8 @@ class CommunitySeeder extends Seeder
             [
                 'phone_number' => '911',
                 'category' => 'Emergency',
+                'hours' => '24/7',
+                'is_primary' => true,
                 'updated_at' => $now,
             ]
         );
@@ -149,10 +159,10 @@ class CommunitySeeder extends Seeder
                 'source' => 'Sample content, replace with BDRRMC-approved text',
             ],
             [
-                'title' => 'Basic First Aid Steps',
-                'body' => 'For minor cuts, wash with clean water and cover with a clean bandage. For heavy bleeding, apply firm direct pressure with a clean cloth and call 911 immediately.',
-                'keywords' => 'first aid, sugat, bleeding, dumudugo, wound, bandage, emergency, tulong',
-                'source' => 'Sample content, replace with BDRRMC-approved text',
+                'title' => 'Emergency Medical Reporting & Readiness',
+                'body' => 'Keep a stocked first-aid kit in your go-bag and save emergency hotlines ahead of time. For any injury, bleeding, or medical emergency, call 911 or Barangay Santolan BDRRMC immediately so trained responders can assist.',
+                'keywords' => 'first aid, injury, bleeding, emergency, sugat, dumudugo, tulong, 911',
+                'source' => 'BDRRMC Santolan',
             ],
         ];
 

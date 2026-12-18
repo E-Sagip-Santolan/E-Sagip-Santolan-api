@@ -1,14 +1,24 @@
 Table users {
   id bigint [pk, increment]
   name varchar [not null]
+  last_name varchar(80)
+  first_name varchar(80)
+  middle_name varchar(80)
+  name_extension varchar(20)
   email varchar [unique, not null]
+  email_verified_at timestamp
+  google_id varchar [unique]
+  auth_provider varchar(32) [not null, default: 'local']
   password varchar [not null]
   role varchar [not null, default: 'volunteer', note: 'volunteer, admin or superadmin']
+  rbac_preset varchar(40)
   status varchar [not null, default: 'pending', note: 'pending, approved or rejected']
   rejection_reason varchar
+  rejection_reasons json
   approved_by bigint [ref: > users.id]
   approved_at timestamp
   is_active boolean [not null, default: true]
+  must_change_password boolean [not null, default: false]
   last_login_at timestamp
   archived_at timestamp
   archive_reason varchar
@@ -21,6 +31,8 @@ Table users {
     last_login_at
     archived_at
     deleted_at
+    (role, deleted_at, archived_at, status)
+    (role, archived_at, id)
   }
 }
 
@@ -32,11 +44,19 @@ Table volunteer_profiles {
   birthdate date [not null]
   is_resident boolean [not null]
   availability varchar [not null, default: 'available', note: 'available, unavailable or on_operation']
+  standby_enabled boolean [not null, default: false]
   training text
+  go_bag_checked_items json
+  go_bag_updated_at timestamp
+  readiness_tier varchar(32) [not null, default: 'basic', note: 'basic, field_ready or rapid_responder']
   id_document_data text [note: 'Base64-encoded valid ID image (JPG/PNG, max 5 MB), admin-only']
   id_document_mime varchar(50)
   id_document_size int
   id_document_uploaded_at timestamp
+  selfie_data text
+  selfie_mime varchar(100)
+  selfie_size int
+  selfie_uploaded_at timestamp
   created_at timestamp
   updated_at timestamp
 }
@@ -73,6 +93,80 @@ Table consent_records {
   accepted_at timestamp [not null]
 }
 
+Table notifications {
+  id bigint [pk, increment]
+  user_id bigint [not null, ref: > users.id]
+  type varchar(64) [not null]
+  title varchar(255) [not null]
+  body text [not null]
+  bullets json
+  read_at timestamp
+  created_at timestamp [not null]
+  indexes {
+    (user_id, read_at)
+    (user_id, created_at)
+    type
+Table field_reports {
+  id bigint [pk, increment]
+  user_id bigint [not null, ref: > users.id]
+  title varchar(255) [not null]
+  description text [not null]
+  hazard_type varchar(32) [not null]
+  zone_code varchar(64) [not null]
+  location_detail varchar(255)
+  photo_data text
+  photo_mime varchar(100)
+  photo_size int
+  status varchar(32) [not null, default: 'pending_review']
+  admin_note varchar(500)
+  reviewed_by bigint [ref: > users.id]
+  reviewed_at timestamp
+  converted_operation_id bigint [ref: > operations.id]
+  upvotes_count int [not null, default: 0]
+  created_at timestamp
+  updated_at timestamp
+  indexes {
+    hazard_type
+    zone_code
+    status
+    (status, upvotes_count)
+  }
+}
+
+Table field_report_upvotes {
+  id bigint [pk, increment]
+  field_report_id bigint [not null, ref: > field_reports.id]
+  user_id bigint [not null, ref: > users.id]
+  created_at timestamp [not null]
+  indexes {
+    (field_report_id, user_id) [unique]
+  }
+}
+
+Table operation_updates {
+  id bigint [pk, increment]
+  operation_id bigint [not null, ref: > operations.id]
+  user_id bigint [not null, ref: > users.id]
+  title varchar(255) [not null]
+  body text [not null]
+  is_pinned boolean [not null, default: true]
+  created_at timestamp [not null]
+  indexes {
+    (operation_id, is_pinned, created_at)
+  }
+}
+
+Table operation_messages {
+  id bigint [pk, increment]
+  operation_id bigint [not null, ref: > operations.id]
+  user_id bigint [not null, ref: > users.id]
+  body varchar(1000) [not null]
+  created_at timestamp [not null]
+  indexes {
+    (operation_id, id)
+  }
+}
+
 Table activity_logs {
   id bigint [pk, increment]
   user_id bigint [ref: > users.id]
@@ -88,6 +182,9 @@ Table operations {
   title varchar [not null]
   description text
   location varchar [not null]
+  hazard_type varchar(32) [not null, default: 'flood', note: 'flood or fire']
+  category varchar(64) [not null, default: 'post_flood_debris']
+  zone_code varchar(64)
   starts_at timestamp [not null]
   ends_at timestamp [not null]
   volunteer_slots int [not null]
@@ -101,7 +198,12 @@ Table operations {
   created_at timestamp
   updated_at timestamp
   indexes {
+    hazard_type
+    category
+    zone_code
     archived_at
+    (archived_at, status, starts_at)
+    (archived_at, id)
   }
 }
 
@@ -117,7 +219,7 @@ Table signups {
   id bigint [pk, increment]
   operation_id bigint [not null, ref: > operations.id]
   user_id bigint [not null, ref: > users.id]
-  status varchar [not null, default: 'signed_up', note: 'signed_up or cancelled']
+  status varchar [not null, default: 'signed_up', note: 'signed_up, invited, declined or cancelled']
   created_at timestamp
   indexes {
     (operation_id, user_id) [unique]
@@ -162,6 +264,9 @@ Table evacuation_centers {
   id bigint [pk, increment]
   name varchar [not null]
   address varchar [not null]
+  status varchar [not null, default: 'open']
+  capacity_summary varchar
+  phone_number varchar
   notes text
   updated_at timestamp
 }
@@ -171,6 +276,8 @@ Table emergency_contacts {
   name varchar [not null]
   phone_number varchar [not null]
   category varchar
+  hours varchar
+  is_primary boolean [not null, default: false]
   updated_at timestamp
 }
 
@@ -178,6 +285,94 @@ Table preparedness_tips {
   id bigint [pk, increment]
   title varchar [not null]
   body text [not null]
+  keywords varchar
+  badge varchar
+  phase varchar
+  hazard varchar
+  checklist json
   source varchar
   updated_at timestamp
+}
+
+Table app_help_entries {
+  id bigint [pk, increment]
+  title varchar [not null]
+  body text [not null]
+  keywords varchar
+  created_at timestamp
+  updated_at timestamp
+}
+
+Table email_verification_codes {
+  id bigint [pk, increment]
+  user_id bigint [not null, ref: > users.id]
+  code_hash varchar [not null]
+  expires_at timestamp [not null]
+  attempts int [not null, default: 0]
+  used_at timestamp
+  created_at timestamp [not null]
+  indexes {
+    (user_id, expires_at)
+  }
+}
+
+Table password_reset_codes {
+  id bigint [pk, increment]
+  user_id bigint [not null, ref: > users.id]
+  code_hash varchar [not null]
+  expires_at timestamp [not null]
+  attempts int [not null, default: 0]
+  used_at timestamp
+  created_at timestamp [not null]
+  indexes {
+    (user_id, expires_at)
+  }
+}
+
+Table volunteer_certificates {
+  id bigint [pk, increment]
+  user_id bigint [not null, ref: > users.id]
+  code varchar(32) [unique, not null, note: 'Public verification code']
+  total_hours decimal(8,2) [not null]
+  operations_count int [not null]
+  issued_at timestamp [not null]
+  hmac_signature varchar(64) [not null, note: 'HMAC-SHA256 over code, user_id, hours, operations_count, issued_at']
+  indexes {
+    (user_id, issued_at)
+  }
+}
+
+Table training_modules {
+  id bigint [pk, increment]
+  slug varchar(100) [unique, not null]
+  title varchar(255) [not null]
+  hazard_type varchar(32) [not null, default: 'general', note: 'flood, fire or general']
+  duration_minutes smallint [not null, default: 4]
+  summary varchar(500) [not null]
+  lesson_points json [not null]
+  quiz_questions json [not null]
+  passing_score smallint [not null, default: 75]
+  is_active boolean [not null, default: true]
+  sort_order smallint [not null, default: 0]
+  created_at timestamp
+  updated_at timestamp
+  indexes {
+    (is_active, sort_order)
+    hazard_type
+  }
+}
+
+Table training_completions {
+  id bigint [pk, increment]
+  user_id bigint [not null, ref: > users.id]
+  training_module_id bigint [not null, ref: > training_modules.id]
+  score_percent smallint [not null]
+  passed boolean [not null, default: false]
+  attempts int [not null, default: 1]
+  passed_at timestamp
+  last_attempt_at timestamp [not null]
+  indexes {
+    (user_id, training_module_id) [unique]
+    (user_id, passed)
+  }
 }

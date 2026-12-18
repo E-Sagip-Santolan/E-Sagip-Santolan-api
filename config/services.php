@@ -40,4 +40,20 @@ return [
         'model' => env('GEMINI_MODEL', 'gemini-3.1-flash-lite'),
     ],
 
+    'google' => [
+        'client_id' => env('GOOGLE_CLIENT_ID'),
+    ],
+
+    'brevo' => [
+        'api_key' => env('BREVO_API_KEY'),
+    ],
+
+    'cron' => [
+        'secret' => env('CRON_SECRET'),
+    ],
+
+    'certificates' => [
+        'hmac_secret' => env('CERTIFICATE_HMAC_SECRET'),
+    ],
+
 ];

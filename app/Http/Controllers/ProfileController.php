@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Requests\ChangePasswordRequest;
 use App\Http\Requests\DeactivateAccountRequest;
 use App\Http\Requests\ResubmitRegistrationRequest;
 use App\Http\Requests\UpdateProfileRequest;
@@ -11,6 +12,7 @@ use App\Models\Operation;
 use App\Models\Signup;
 use App\Models\User;
 use App\Models\VolunteerProfile;
+use App\Services\ActivityLogger;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -39,8 +41,9 @@ class ProfileController extends Controller
         $data = $request->validated();
 
         DB::transaction(function () use ($user, $data) {
-            if (array_key_exists('name', $data)) {
-                $user->update(['name' => trim($data['name'])]);
+            $nameUpdates = User::resolveNameAttributes($data, $user);
+            if ($nameUpdates !== []) {
+                $user->update($nameUpdates);
             }
 
             if ($user->isVolunteer() && $user->volunteerProfile) {
@@ -90,8 +93,9 @@ class ProfileController extends Controller
 
         $data = $request->validated();
         $idFile = $request->file('valid_id');
+        $selfieFile = $request->file('selfie');
 
-        $response = DB::transaction(function () use ($request, $caller, $data, $idFile): ?JsonResponse {
+        $response = DB::transaction(function () use ($request, $caller, $data, $idFile, $selfieFile): ?JsonResponse {
             $user = User::query()->lockForUpdate()->find($caller->id);
 
             if (! $user || $user->status !== User::STATUS_REJECTED) {
@@ -100,15 +104,12 @@ class ProfileController extends Controller
                 ], 409);
             }
 
-            $userUpdates = [
+            $userUpdates = array_merge([
                 'status' => User::STATUS_PENDING,
                 'rejection_reason' => null,
+                'rejection_reasons' => null,
                 'approved_at' => null,
-            ];
-
-            if (array_key_exists('name', $data)) {
-                $userUpdates['name'] = trim($data['name']);
-            }
+            ], User::resolveNameAttributes($data, $user));
 
             $user->update($userUpdates);
 
@@ -133,10 +134,17 @@ class ProfileController extends Controller
             }
 
             if ($idFile !== null) {
-                $profileFields['id_document_data'] = base64_encode($idFile->get());
+                $profileFields['id_document_data'] = VolunteerProfile::encryptDocumentBinary($idFile->get());
                 $profileFields['id_document_mime'] = $idFile->getMimeType() ?: 'image/jpeg';
                 $profileFields['id_document_size'] = (int) $idFile->getSize();
                 $profileFields['id_document_uploaded_at'] = now();
+            }
+
+            if ($selfieFile !== null) {
+                $profileFields['selfie_data'] = VolunteerProfile::encryptDocumentBinary($selfieFile->get());
+                $profileFields['selfie_mime'] = $selfieFile->getMimeType() ?: 'image/jpeg';
+                $profileFields['selfie_size'] = (int) $selfieFile->getSize();
+                $profileFields['selfie_uploaded_at'] = now();
             }
 
             if ($user->volunteerProfile) {
@@ -235,5 +243,49 @@ class ProfileController extends Controller
                 'message' => 'Account deactivated. You have 60 days to request recovery from BDRRMC before personal data is permanently anonymized.',
             ], 200);
         });
+    }
+
+    /**
+     * Update the authenticated user's password, clear must_change_password, and revoke other device tokens.
+     */
+    public function changePassword(ChangePasswordRequest $request): JsonResponse
+    {
+        $user = $request->user();
+
+        if (! $user instanceof User) {
+            return response()->json(['message' => 'Unauthenticated.'], 401);
+        }
+
+        $currentTokenId = $user->currentAccessToken()?->id;
+
+        DB::transaction(function () use ($user, $request, $currentTokenId): void {
+            $user->forceFill([
+                'password' => $request->validated('password'),
+                'must_change_password' => false,
+            ])->save();
+
+            // Revoke sessions on other devices while keeping the caller's active session intact.
+            $tokensQuery = $user->tokens();
+
+            if ($currentTokenId !== null) {
+                $tokensQuery->whereKeyNot($currentTokenId);
+            }
+
+            $tokensQuery->delete();
+
+            ActivityLogger::log(
+                $user,
+                'password_changed',
+                'auth',
+                "User #{$user->id} updated their password.",
+            );
+        });
+
+        return response()->json([
+            'data' => [
+                'must_change_password' => false,
+            ],
+            'message' => 'Password updated successfully.',
+        ], 200);
     }
 }

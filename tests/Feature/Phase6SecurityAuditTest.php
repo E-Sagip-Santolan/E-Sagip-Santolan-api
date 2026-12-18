@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Routing\Route as RoutingRoute;
+use Illuminate\Support\Facades\Cache;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
@@ -16,21 +17,37 @@ class Phase6SecurityAuditTest extends TestCase
     {
         $expectedPublicRoutes = [
             'GET api/health',
+            'POST api/internal/purge-expired-data',
             'GET api/skills',
+            'GET api/zones',
+            'GET api/verify/certificates/{code}',
             'POST api/register',
             'POST api/register/check-email',
             'POST api/login',
+            'POST api/auth/google',
+            'POST api/forgot-password',
+            'POST api/reset-password',
             'POST api/admin/login',
         ];
 
         $expectedThrottle = [
             'GET api/health' => [],
+            'POST api/internal/purge-expired-data' => ['throttle:internal-cron'],
             'GET api/skills' => ['throttle:api'],
+            'GET api/zones' => ['throttle:api'],
+            'GET api/verify/certificates/{code}' => ['throttle:api'],
             'POST api/register' => ['throttle:register'],
             'POST api/register/check-email' => ['throttle:check-email'],
             'POST api/login' => ['throttle:login'],
+            'POST api/auth/google' => ['throttle:login'],
+            'POST api/forgot-password' => ['throttle:forgot-password'],
+            'POST api/reset-password' => ['throttle:reset-password'],
             'POST api/admin/login' => ['throttle:login'],
+            'POST api/me/email-verification/send' => ['throttle:api', 'throttle:email-verification-send'],
+            'POST api/me/email-verification/verify' => ['throttle:api', 'throttle:email-verification-verify'],
             'POST api/guide/ask' => ['throttle:api', 'throttle:guide'],
+            'POST api/operations/scan-paper' => ['throttle:api', 'throttle:10,1'],
+            'POST api/operations/{id}/messages' => ['throttle:api', 'throttle:30,1'],
         ];
 
         $routesMissingAuth = [];
@@ -79,10 +96,16 @@ class Phase6SecurityAuditTest extends TestCase
     {
         $publicRoutes = [
             'GET api/health',
+            'POST api/internal/purge-expired-data',
             'GET api/skills',
+            'GET api/zones',
+            'GET api/verify/certificates/{code}',
             'POST api/register',
             'POST api/register/check-email',
             'POST api/login',
+            'POST api/auth/google',
+            'POST api/forgot-password',
+            'POST api/reset-password',
             'POST api/admin/login',
         ];
 
@@ -131,6 +154,7 @@ class Phase6SecurityAuditTest extends TestCase
             foreach ($this->routeMethods($route) as $method) {
                 $adminRoutes++;
                 $routeKey = "{$method} {$route->uri()}";
+                Cache::flush();
                 $response = $this->callRoute($route, $method);
 
                 $this->assertSame(

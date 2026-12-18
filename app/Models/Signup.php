@@ -10,6 +10,10 @@ class Signup extends Model
 {
     public const STATUS_SIGNED_UP = 'signed_up';
 
+    public const STATUS_INVITED = 'invited';
+
+    public const STATUS_DECLINED = 'declined';
+
     public const STATUS_CANCELLED = 'cancelled';
 
     public $timestamps = false;

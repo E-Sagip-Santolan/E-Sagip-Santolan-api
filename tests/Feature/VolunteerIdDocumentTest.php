@@ -124,4 +124,37 @@ class VolunteerIdDocumentTest extends TestCase
         $this->getJson('/api/volunteers/99999/id-document')->assertStatus(404);
         $this->getJson("/api/volunteers/{$volunteerWithoutId->id}/id-document")->assertStatus(404);
     }
+
+    public function test_regular_admin_cannot_view_id_document_after_30_days_but_superadmin_can(): void
+    {
+        $volunteer = $this->createVolunteerWithId(true);
+        $volunteer->forceFill([
+            'status' => User::STATUS_APPROVED,
+            'approved_at' => now()->subDays(31),
+        ])->save();
+
+        $admin = User::factory()->create([
+            'role' => User::ROLE_ADMIN,
+            'status' => User::STATUS_APPROVED,
+            'is_active' => true,
+        ]);
+        $admin->adminPermissions()->create(['permission' => AdminPermission::VOLUNTEER_APPROVALS]);
+
+        $superadmin = User::factory()->create([
+            'role' => User::ROLE_SUPERADMIN,
+            'status' => User::STATUS_APPROVED,
+            'is_active' => true,
+        ]);
+
+        Sanctum::actingAs($admin);
+        $this->getJson("/api/volunteers/{$volunteer->id}/id-document")
+            ->assertStatus(403)
+            ->assertJsonPath(
+                'message',
+                'This ID document is past the 30-day administrative review window; only the Superadmin can view archived ID records.',
+            );
+
+        Sanctum::actingAs($superadmin);
+        $this->get("/api/volunteers/{$volunteer->id}/id-document")->assertOk();
+    }
 }

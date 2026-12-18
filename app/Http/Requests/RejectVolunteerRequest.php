@@ -23,6 +23,8 @@ class RejectVolunteerRequest extends FormRequest
     {
         return [
             'reason' => ['nullable', 'string', 'max:255'],
+            'reasons' => ['sometimes', 'array', 'max:10'],
+            'reasons.*' => ['required', 'string', 'max:255'],
         ];
     }
 }

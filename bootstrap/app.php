@@ -1,9 +1,12 @@
 <?php
 
+use App\Http\Middleware\AddApiSecurityHeaders;
 use App\Http\Middleware\EnsureApprovedVolunteer;
 use App\Http\Middleware\EnsureOperationsViewer;
+use App\Http\Middleware\EnsurePasswordChanged;
 use App\Http\Middleware\EnsurePermission;
 use App\Http\Middleware\EnsureRole;
+use App\Http\Middleware\SanitizeApiInput;
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -27,8 +30,11 @@ return Application::configure(basePath: dirname(__DIR__))
             'permission' => EnsurePermission::class,
             'approved_volunteer' => EnsureApprovedVolunteer::class,
             'operations.view' => EnsureOperationsViewer::class,
+            'password_changed' => EnsurePasswordChanged::class,
         ]);
 
+        $middleware->append(AddApiSecurityHeaders::class);
+        $middleware->append(SanitizeApiInput::class);
         $middleware->trustProxies(at: '*');
     })
     ->withExceptions(function (Exceptions $exceptions) {

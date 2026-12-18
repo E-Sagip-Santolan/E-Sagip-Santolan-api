@@ -1,0 +1,35 @@
+name: Daily Data Retention Purge
+
+on:
+  schedule:
+    # 02:00 Asia/Manila (UTC+8) = 18:00 UTC daily
+    - cron: '0 18 * * *'
+  workflow_dispatch:
+
+jobs:
+  purge:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger RA 10173 retention purge on API
+        env:
+          API_BASE_URL: ${{ vars.RENDER_API_URL || 'https://e-sagip-santolan-api-1.onrender.com' }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          if [ -z "$CRON_SECRET" ]; then
+            echo "CRON_SECRET GitHub repository secret is not set."
+            exit 1
+          fi
+
+          # Allow up to 120s for Render free tier cold start on first request.
+          HTTP_STATUS=$(curl -sS -o response.json -w "%{http_code}" \
+            --retry 2 --retry-delay 10 --max-time 120 \
+            -X POST "${API_BASE_URL%/}/api/internal/purge-expired-data" \
+            -H "Accept: application/json" \
+            -H "X-Cron-Secret: ${CRON_SECRET}")
+
+          echo "HTTP status: ${HTTP_STATUS}"
+          cat response.json
+
+          if [ "$HTTP_STATUS" -ne 200 ]; then
+            exit 1
+          fi

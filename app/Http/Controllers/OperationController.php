@@ -6,10 +6,12 @@ use App\Http\Requests\StoreOperationRequest;
 use App\Http\Requests\UpdateOperationRequest;
 use App\Http\Requests\ListOperationsRequest;
 use App\Http\Requests\ListOperationSignupsRequest;
+use App\Http\Requests\ScanPaperOperationRequest;
 use App\Http\Requests\SignUpForOperationRequest;
 use App\Http\Resources\OperationDetailResource;
 use App\Http\Resources\OperationResource;
 use App\Http\Resources\OperationSignupListResource;
+use App\Http\Resources\ScannedOperationDraftResource;
 use App\Http\Resources\SignupResource;
 use App\Models\ActivityLog;
 use App\Models\Attendance;
@@ -17,6 +19,8 @@ use App\Models\Operation;
 use App\Models\Signup;
 use App\Models\User;
 use App\Services\ActivityLogger;
+use App\Services\OperationInvitationService;
+use App\Services\OperationPaperScanner;
 use Carbon\Carbon;
 use DateTimeInterface;
 use Illuminate\Database\Eloquent\Builder;
@@ -27,7 +31,23 @@ use Illuminate\Validation\ValidationException;
 
 class OperationController extends Controller
 {
-    public function store(StoreOperationRequest $request): JsonResponse
+    public function scanPaper(ScanPaperOperationRequest $request, OperationPaperScanner $scanner): JsonResponse
+    {
+        $draft = $scanner->scan($request->file('image'));
+
+        if ($draft === null) {
+            return response()->json([
+                'message' => 'Could not read the paper form right now. Please try a clearer photo or fill out the form manually.',
+            ], 503);
+        }
+
+        return response()->json([
+            'data' => new ScannedOperationDraftResource($draft),
+            'message' => 'Paper form scanned. Review the extracted fields before creating the operation.',
+        ], 200);
+    }
+
+    public function store(StoreOperationRequest $request, OperationInvitationService $invitationService): JsonResponse
     {
         $data = $request->validated();
         $user = $request->user();
@@ -37,10 +57,18 @@ class OperationController extends Controller
         }
 
         $operation = DB::transaction(function () use ($data, $request, $user): Operation {
+            $hazardType = $data['hazard_type'] ?? Operation::HAZARD_FLOOD;
+            $defaultCategory = $hazardType === Operation::HAZARD_FIRE
+                ? Operation::CATEGORY_POST_FIRE_CLEANUP
+                : Operation::CATEGORY_POST_FLOOD_DEBRIS;
+
             $operation = Operation::create([
                 'title' => $data['title'],
                 'description' => $data['description'] ?? null,
                 'location' => $data['location'],
+                'hazard_type' => $hazardType,
+                'category' => $data['category'] ?? $defaultCategory,
+                'zone_code' => $data['zone_code'] ?? null,
                 'starts_at' => Carbon::parse($data['starts_at'])->utc(),
                 'ends_at' => Carbon::parse($data['ends_at'])->utc(),
                 'volunteer_slots' => $data['volunteer_slots'],
@@ -66,10 +94,24 @@ class OperationController extends Controller
             return $operation;
         });
 
-        $operation->load('skills')->loadCount(['activeSignups as signed_up_count']);
+        $operation->load('skills');
+
+        $shouldAutoInvite = array_key_exists('auto_invite', $data)
+            ? (bool) $data['auto_invite']
+            : $operation->skills->isNotEmpty();
+
+        $invitedUserIds = $shouldAutoInvite
+            ? $invitationService->autoInviteTopMatches($operation, $user)
+            : [];
+
+        $operation->loadCount(['activeSignups as signed_up_count']);
 
         return response()->json([
             'data' => new OperationDetailResource($operation),
+            'meta' => [
+                'auto_invited_count' => count($invitedUserIds),
+                'auto_invited_user_ids' => $invitedUserIds,
+            ],
             'message' => 'Operation created.',
         ], 201);
     }
@@ -104,6 +146,14 @@ class OperationController extends Controller
                 ? Carbon::parse($data['ends_at'])->utc()
                 : $operation->ends_at->copy();
 
+            if (array_key_exists('starts_at', $data)
+                && ! $effectiveStartsAt->equalTo($operation->starts_at)
+                && ! $effectiveStartsAt->isFuture()) {
+                throw ValidationException::withMessages([
+                    'starts_at' => ['Operation start date and time cannot be in the past.'],
+                ]);
+            }
+
             if (! $effectiveEndsAt->greaterThan($effectiveStartsAt)) {
                 throw ValidationException::withMessages([
                     'ends_at' => ['The end time must be after the start time.'],
@@ -120,6 +170,14 @@ class OperationController extends Controller
             if (isset($data['status']) && $operation->status !== Operation::STATUS_CANCELLED) {
                 throw ValidationException::withMessages([
                     'status' => ['Only cancelled operations can be returned to scheduled status.'],
+                ]);
+            }
+
+            $effectiveHazardType = $data['hazard_type'] ?? $operation->hazard_type;
+            $effectiveCategory = $data['category'] ?? $operation->category;
+            if (! in_array($effectiveCategory, Operation::allowedCategoriesForHazard($effectiveHazardType), true)) {
+                throw ValidationException::withMessages([
+                    'category' => ['The selected category is invalid for the operation hazard type.'],
                 ]);
             }
 
@@ -354,6 +412,18 @@ class OperationController extends Controller
             $query->whereHas('skills', fn (Builder $skills) => $skills->where('skills.id', $filters['skill']));
         }
 
+        if (isset($filters['hazard_type'])) {
+            $query->where('operations.hazard_type', $filters['hazard_type']);
+        }
+
+        if (isset($filters['category'])) {
+            $query->where('operations.category', $filters['category']);
+        }
+
+        if (isset($filters['zone_code'])) {
+            $query->where('operations.zone_code', $filters['zone_code']);
+        }
+
         if (isset($filters['search'])) {
             $term = '%'.strtolower(trim($filters['search'])).'%';
             $query->where(function (Builder $operations) use ($term) {
@@ -462,6 +532,11 @@ class OperationController extends Controller
                         ->where('operations.ends_at', '>', $now)
                         ->where('operations.starts_at', '>=', $dayStart->toDateTimeString())
                         ->where('operations.starts_at', '<', $dayEnd->toDateTimeString());
+                })
+                // Confirmed check-outs release the volunteer to join another operation on the same day.
+                ->whereDoesntHave('attendance', function (Builder $attendance) {
+                    $attendance->where('status', Attendance::STATUS_CONFIRMED)
+                        ->whereNotNull('checkout_at');
                 })
                 ->exists();
 

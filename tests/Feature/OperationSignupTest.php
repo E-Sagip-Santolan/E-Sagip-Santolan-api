@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Attendance;
 use App\Models\Operation;
 use App\Models\Signup;
 use App\Models\User;
@@ -231,6 +232,63 @@ class OperationSignupTest extends TestCase
             ->assertCreated()
             ->assertJsonPath('data.status', Signup::STATUS_SIGNED_UP)
             ->assertJsonPath('data.reminder_version', '1.0');
+    }
+
+    public function test_confirmed_checked_out_attendance_allows_signing_up_for_another_same_day_operation(): void
+    {
+        $volunteer = $this->createVolunteer();
+        $firstOperation = $this->createOperation('2026-11-29 11:00:00');
+        $firstSignup = $this->createSignup($firstOperation, $volunteer);
+        Attendance::create([
+            'signup_id' => $firstSignup->id,
+            'checkin_at' => now(),
+            'checkout_at' => now()->addMinute(),
+            'status' => Attendance::STATUS_CONFIRMED,
+            'source' => Attendance::SOURCE_APP,
+        ]);
+        $secondOperation = $this->createOperation('2026-11-29 15:00:00');
+
+        $this->actingAs($volunteer)
+            ->postJson("/api/operations/{$secondOperation->id}/signup", [
+                'safety_acknowledged' => true,
+                'reminder_version' => '1.0',
+            ])
+            ->assertCreated()
+            ->assertJsonPath('data.operation_id', $secondOperation->id);
+    }
+
+    public function test_pending_checkout_or_checked_in_only_attendance_still_blocks_same_day_signup(): void
+    {
+        $volunteer = $this->createVolunteer();
+        $firstOperation = $this->createOperation('2026-11-29 11:00:00');
+        $firstSignup = $this->createSignup($firstOperation, $volunteer);
+        $attendance = Attendance::create([
+            'signup_id' => $firstSignup->id,
+            'checkin_at' => now(),
+            'checkout_at' => now()->addMinute(),
+            'status' => Attendance::STATUS_PENDING,
+            'source' => Attendance::SOURCE_APP,
+        ]);
+        $secondOperation = $this->createOperation('2026-11-29 15:00:00');
+        $payload = [
+            'safety_acknowledged' => true,
+            'reminder_version' => '1.0',
+        ];
+
+        $this->actingAs($volunteer)
+            ->postJson("/api/operations/{$secondOperation->id}/signup", $payload)
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['operation']);
+
+        $attendance->update([
+            'checkout_at' => null,
+            'status' => Attendance::STATUS_CONFIRMED,
+        ]);
+
+        $this->actingAs($volunteer)
+            ->postJson("/api/operations/{$secondOperation->id}/signup", $payload)
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['operation']);
     }
 
     protected function tearDown(): void

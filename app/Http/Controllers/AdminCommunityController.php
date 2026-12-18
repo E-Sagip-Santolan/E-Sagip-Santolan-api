@@ -3,18 +3,22 @@
 namespace App\Http\Controllers;
 
 use App\Http\Requests\ListAdminCommunityItemsRequest;
+use App\Http\Requests\StoreAppHelpEntryRequest;
 use App\Http\Requests\StoreCommunityItemRequest;
 use App\Http\Requests\StoreEmergencyContactRequest;
 use App\Http\Requests\StoreEvacuationCenterRequest;
 use App\Http\Requests\StorePreparednessTipRequest;
+use App\Http\Requests\UpdateAppHelpEntryRequest;
 use App\Http\Requests\UpdateCommunityItemRequest;
 use App\Http\Requests\UpdateEmergencyContactRequest;
 use App\Http\Requests\UpdateEvacuationCenterRequest;
 use App\Http\Requests\UpdatePreparednessTipRequest;
+use App\Http\Resources\AppHelpEntryResource;
 use App\Http\Resources\CommunityItemResource;
 use App\Http\Resources\EmergencyContactResource;
 use App\Http\Resources\EvacuationCenterResource;
 use App\Http\Resources\PreparednessTipResource;
+use App\Models\AppHelpEntry;
 use App\Models\CommunityItem;
 use App\Models\EmergencyContact;
 use App\Models\EvacuationCenter;
@@ -269,6 +273,39 @@ class AdminCommunityController extends Controller
         return $this->deleteResource($request, $id, PreparednessTip::class, 'preparedness tip');
     }
 
+    public function indexAppHelpEntries(): JsonResponse
+    {
+        return $this->listResource(AppHelpEntry::class, AppHelpEntryResource::class, 'id');
+    }
+
+    public function storeAppHelpEntry(StoreAppHelpEntryRequest $request): JsonResponse
+    {
+        return $this->storeResource(
+            $request,
+            AppHelpEntry::class,
+            AppHelpEntryResource::class,
+            'app help entry',
+            $request->validated(),
+        );
+    }
+
+    public function updateAppHelpEntry(UpdateAppHelpEntryRequest $request, int $id): JsonResponse
+    {
+        return $this->updateResource(
+            $request,
+            $id,
+            AppHelpEntry::class,
+            AppHelpEntryResource::class,
+            'app help entry',
+            $request->validated(),
+        );
+    }
+
+    public function destroyAppHelpEntry(Request $request, int $id): JsonResponse
+    {
+        return $this->deleteResource($request, $id, AppHelpEntry::class, 'app help entry');
+    }
+
     /**
      * @param  class-string<Model>  $modelClass
      * @param  class-string<\Illuminate\Http\Resources\Json\JsonResource>  $resourceClass
@@ -381,7 +418,20 @@ class AdminCommunityController extends Controller
     private function trimStrings(array $data): array
     {
         return array_map(
-            fn ($value) => is_string($value) ? trim($value) : $value,
+            function ($value) {
+                if (is_string($value)) {
+                    return trim($value);
+                }
+
+                if (is_array($value)) {
+                    return array_values(array_map(
+                        fn ($item) => is_string($item) ? trim($item) : $item,
+                        $value,
+                    ));
+                }
+
+                return $value;
+            },
             $data,
         );
     }

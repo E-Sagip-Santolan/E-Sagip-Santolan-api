@@ -20,6 +20,7 @@ class ListAdminAttendanceRequest extends FormRequest
     {
         return [
             'operation_id' => ['nullable', 'integer', 'exists:operations,id'],
+            'mine' => ['nullable', 'boolean'],
             'status' => ['nullable', 'string', Rule::in([
                 Attendance::STATUS_PENDING,
                 Attendance::STATUS_CONFIRMED,

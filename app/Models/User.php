@@ -17,14 +17,24 @@ use Laravel\Sanctum\HasApiTokens;
 
 #[Fillable([
     'name',
+    'last_name',
+    'first_name',
+    'middle_name',
+    'name_extension',
     'email',
+    'email_verified_at',
+    'google_id',
+    'auth_provider',
     'password',
     'role',
+    'rbac_preset',
     'status',
     'rejection_reason',
+    'rejection_reasons',
     'approved_by',
     'approved_at',
     'is_active',
+    'must_change_password',
     'last_login_at',
     'archived_at',
     'archive_reason',
@@ -32,11 +42,15 @@ use Laravel\Sanctum\HasApiTokens;
     'deletion_requested_at',
     'anonymized_at',
 ])]
-#[Hidden(['password', 'remember_token'])]
+#[Hidden(['password', 'remember_token', 'google_id'])]
 class User extends Authenticatable
 {
     /** @use HasFactory<UserFactory> */
     use HasApiTokens, HasFactory, Notifiable;
+
+    public const AUTH_PROVIDER_LOCAL = 'local';
+
+    public const AUTH_PROVIDER_GOOGLE = 'google';
 
     public const ROLE_VOLUNTEER = 'volunteer';
 
@@ -63,7 +77,9 @@ class User extends Authenticatable
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
             'approved_at' => 'datetime',
+            'rejection_reasons' => 'array',
             'is_active' => 'boolean',
+            'must_change_password' => 'boolean',
             'last_login_at' => 'datetime',
             'archived_at' => 'datetime',
             'deleted_at' => 'datetime',
@@ -179,6 +195,11 @@ class User extends Authenticatable
         return $this->anonymized_at !== null;
     }
 
+    public function hasGoogleLinked(): bool
+    {
+        return is_string($this->google_id) && $this->google_id !== '';
+    }
+
     public function canBeRestored(): bool
     {
         return $this->isSoftDeleted()
@@ -198,6 +219,9 @@ class User extends Authenticatable
         $this->forceFill([
             'name' => "Deleted Volunteer #{$this->id}",
             'email' => "deleted_{$this->id}@anon.esagip.local",
+            'email_verified_at' => null,
+            'google_id' => null,
+            'auth_provider' => self::AUTH_PROVIDER_LOCAL,
             'password' => Str::random(64),
             'rejection_reason' => null,
             'is_active' => false,
@@ -215,6 +239,39 @@ class User extends Authenticatable
             && $this->status === self::STATUS_APPROVED;
     }
 
+    /**
+     * Return an error payload when the account is ineligible for volunteer mobile login.
+     *
+     * @return array{message: string, status: int}|null
+     */
+    public function volunteerSignInRejection(): ?array
+    {
+        if (! $this->isVolunteer()) {
+            return ['message' => 'Please use the admin portal to log in.', 'status' => 403];
+        }
+
+        if ($this->isAnonymized()) {
+            return ['message' => 'This account has been permanently deleted.', 'status' => 403];
+        }
+
+        if ($this->isSoftDeleted()) {
+            return [
+                'message' => 'This account is scheduled for deletion. Please contact BDRRMC within 60 days to restore it.',
+                'status' => 403,
+            ];
+        }
+
+        if ($this->isArchived()) {
+            return ['message' => 'This account is archived. Please contact BDRRMC to reactivate.', 'status' => 403];
+        }
+
+        if (! $this->is_active) {
+            return ['message' => 'This account is disabled.', 'status' => 403];
+        }
+
+        return null;
+    }
+
     public function syncOperationAvailability(): void
     {
         $hasActiveOperation = $this->signups()
@@ -222,6 +279,11 @@ class User extends Authenticatable
             ->whereHas('operation', function ($query) {
                 $query->where('status', Operation::STATUS_SCHEDULED)
                     ->where('ends_at', '>', now());
+            })
+            // Exclude signups where the volunteer's check-out has already been confirmed.
+            ->whereDoesntHave('attendance', function ($query) {
+                $query->where('status', Attendance::STATUS_CONFIRMED)
+                    ->whereNotNull('checkout_at');
             })
             ->exists();
 
@@ -231,13 +293,87 @@ class User extends Authenticatable
             return;
         }
 
-        $availability = $hasActiveOperation
-            ? VolunteerProfile::AVAILABILITY_ON_OPERATION
-            : VolunteerProfile::AVAILABILITY_AVAILABLE;
+        if ($hasActiveOperation) {
+            if ($profile->availability !== VolunteerProfile::AVAILABILITY_ON_OPERATION) {
+                $profile->forceFill(['availability' => VolunteerProfile::AVAILABILITY_ON_OPERATION])->save();
+            }
 
-        if ($profile->availability !== $availability) {
-            $profile->forceFill(['availability' => $availability])->save();
+            return;
         }
+
+        // Only restore 'available' from 'on_operation' so manual 'unavailable' status is preserved.
+        if ($profile->availability === VolunteerProfile::AVAILABILITY_ON_OPERATION) {
+            $profile->forceFill(['availability' => VolunteerProfile::AVAILABILITY_AVAILABLE])->save();
+        }
+    }
+
+    /**
+     * Compose display full name from structured name parts.
+     */
+    public static function composeFullName(
+        string $firstName,
+        ?string $middleName,
+        string $lastName,
+        ?string $extension = null,
+    ): string {
+        $parts = array_filter([
+            trim($firstName),
+            $middleName !== null ? trim($middleName) : '',
+            trim($lastName),
+            $extension !== null ? trim($extension) : '',
+        ], static fn (string $part): bool => $part !== '');
+
+        return implode(' ', $parts);
+    }
+
+    /**
+     * Resolve structured name columns and composed display name from validated input.
+     *
+     * @param  array<string, mixed>  $data
+     * @return array<string, ?string>
+     */
+    public static function resolveNameAttributes(array $data, ?self $existing = null): array
+    {
+        $hasStructured = array_key_exists('first_name', $data)
+            || array_key_exists('last_name', $data)
+            || array_key_exists('middle_name', $data)
+            || array_key_exists('name_extension', $data);
+
+        if (! $hasStructured) {
+            if (array_key_exists('name', $data) && is_string($data['name'])) {
+                return ['name' => trim($data['name'])];
+            }
+
+            return [];
+        }
+
+        $firstName = array_key_exists('first_name', $data)
+            ? trim((string) $data['first_name'])
+            : (string) ($existing?->first_name ?? '');
+        $lastName = array_key_exists('last_name', $data)
+            ? trim((string) $data['last_name'])
+            : (string) ($existing?->last_name ?? '');
+        $middleName = array_key_exists('middle_name', $data)
+            ? (trim((string) $data['middle_name']) !== '' ? trim((string) $data['middle_name']) : null)
+            : $existing?->middle_name;
+        $extension = array_key_exists('name_extension', $data)
+            ? (trim((string) $data['name_extension']) !== '' ? trim((string) $data['name_extension']) : null)
+            : $existing?->name_extension;
+
+        $composed = self::composeFullName($firstName, $middleName, $lastName, $extension);
+
+        return array_filter([
+            'first_name' => $firstName !== '' ? $firstName : null,
+            'last_name' => $lastName !== '' ? $lastName : null,
+            'middle_name' => $middleName,
+            'name_extension' => $extension,
+            'name' => $composed !== '' ? $composed : ($existing?->name ?? ''),
+        ], static fn (mixed $v, string $k): bool => in_array($k, ['middle_name', 'name_extension'], true) || $v !== null, ARRAY_FILTER_USE_BOTH);
+    }
+
+    public function userNotifications(): HasMany
+    {
+        return $this->hasMany(UserNotification::class);
     }
 
     /**

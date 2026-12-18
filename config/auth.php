@@ -114,4 +114,19 @@ return [
 
     'password_timeout' => env('AUTH_PASSWORD_TIMEOUT', 10800),
 
+    /*
+    |--------------------------------------------------------------------------
+    | Login Lockout
+    |--------------------------------------------------------------------------
+    |
+    | Controls cross-IP failed sign-in lockout thresholds so values remain
+    | available when Laravel's configuration cache is enabled.
+    |
+    */
+
+    'login_lockout' => [
+        'max_attempts' => (int) env('LOGIN_LOCKOUT_MAX_ATTEMPTS', 5),
+        'minutes' => (int) env('LOGIN_LOCKOUT_MINUTES', 15),
+    ],
+
 ];
