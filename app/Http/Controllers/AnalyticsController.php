@@ -9,6 +9,7 @@ use App\Models\User;
 use App\Services\ReadinessAnalyticsService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 
 class AnalyticsController extends Controller
 {
@@ -22,7 +23,10 @@ class AnalyticsController extends Controller
         $months = (int) ($filters['months'] ?? 12);
         $hazardType = $filters['hazard_type'] ?? null;
 
-        $data = $this->analytics->buildAdminAnalytics($months, $hazardType);
+        $cacheKey = 'admin_readiness_'.$months.'_'.($hazardType ?? 'all');
+        $data = Cache::remember($cacheKey, now()->addMinutes(5), function () use ($months, $hazardType): array {
+            return $this->analytics->buildAdminAnalytics($months, $hazardType);
+        });
 
         return response()->json([
             'data' => new ReadinessAnalyticsResource($data),

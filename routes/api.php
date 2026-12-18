@@ -4,6 +4,7 @@ use App\Http\Controllers\ActivityLogController;
 use App\Http\Controllers\AdminChatController;
 use App\Http\Controllers\AdminCommunityController;
 use App\Http\Controllers\AdminController;
+use App\Http\Controllers\AdminPersonalAttendanceController;
 use App\Http\Controllers\AnalyticsController;
 use App\Http\Controllers\AttendanceAdminController;
 use App\Http\Controllers\AttendanceController;
@@ -94,7 +95,11 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
     Route::middleware('role:admin,superadmin')->group(function () {
         Route::get('/admin/dashboard', [DashboardController::class, 'index']);
         Route::get('/admin/chats', [AdminChatController::class, 'index']);
+        Route::get('/admin/chats/peers', [AdminChatController::class, 'peers']);
         Route::post('/admin/chats', [AdminChatController::class, 'store']);
+        Route::get('/admin/me/attendance', [AdminPersonalAttendanceController::class, 'index']);
+        Route::post('/admin/me/attendance/checkin', [AdminPersonalAttendanceController::class, 'checkin']);
+        Route::post('/admin/me/attendance/checkout', [AdminPersonalAttendanceController::class, 'checkout']);
     });
 
     Route::middleware('permission:reports_exports')->group(function () {

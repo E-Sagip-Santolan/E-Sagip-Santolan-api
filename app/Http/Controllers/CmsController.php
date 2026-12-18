@@ -29,7 +29,7 @@ class CmsController extends Controller
      */
     public function index(): JsonResponse
     {
-        if (CmsSetting::query()->count() === 0) {
+        if (CmsSetting::query()->count() < count(CmsSetting::defaults())) {
             (new CmsSettingSeeder())->run();
         }
 

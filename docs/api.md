@@ -2515,6 +2515,7 @@ Query parameters (all optional):
 | Param | Example | Meaning |
 |---|---|---|
 | `operation_id` | `7` | Filter by operation ID; the operation must exist. |
+| `mine` | `1` | When `true`/`1`, filter to attendance records for the authenticated admin. |
 | `status` | `pending` | `pending`, `confirmed`, `rejected`, or `absent`. |
 | `page` | `1` | Page number (default `1`). |
 
@@ -2715,6 +2716,74 @@ Errors:
 | 404 | Operation not found. |
 | 409 | Check-in code can only be regenerated for scheduled operations. |
 | 429 | Too many requests. |
+
+### GET /api/admin/me/attendance
+
+Who: active `admin` or `superadmin`. Returns the authenticated admin's personal duty/shift attendance history, active shift (if currently clocked in), and summary hours.
+
+Query parameters (all optional):
+
+| Param | Example | Meaning |
+|---|---|---|
+| `page` | `1` | Page number (default `1`). |
+
+Success (200):
+
+```json
+{
+  "data": [
+    {
+      "id": 4,
+      "user_id": 2,
+      "admin_name": "Liza Ramos",
+      "checked_in_at": "2026-12-17T08:00:00+08:00",
+      "checked_out_at": "2026-12-17T12:30:00+08:00",
+      "hours_rendered": 4.5,
+      "status": "completed",
+      "notes": "Morning desk duty"
+    }
+  ],
+  "active_shift": null,
+  "summary": {
+    "total_shifts": 1,
+    "total_hours_rendered": 4.5
+  },
+  "meta": { "page": 1, "per_page": 10, "total": 1, "last_page": 1 },
+  "message": "OK"
+}
+```
+
+### POST /api/admin/me/attendance/checkin
+
+Who: active `admin` or `superadmin`. Starts a personal duty shift for the authenticated admin.
+
+Request body (optional):
+
+```json
+{
+  "notes": "Morning desk duty"
+}
+```
+
+Success (201): `{ "data": { ... }, "message": "Checked in successfully." }`
+
+Errors: `401`, `403` (volunteer or disabled), `422` (already checked in or invalid `notes`), `429`.
+
+### POST /api/admin/me/attendance/checkout
+
+Who: active `admin` or `superadmin`. Ends the authenticated admin's active duty shift and calculates `hours_rendered`.
+
+Request body (optional):
+
+```json
+{
+  "notes": "Handed over to afternoon shift"
+}
+```
+
+Success (200): `{ "data": { ... }, "message": "Checked out successfully." }`
+
+Errors: `401`, `403` (volunteer or disabled), `422` (no active shift or invalid `notes`), `429`.
 
 ### Phase 4 assumptions to confirm
 
@@ -3187,36 +3256,27 @@ Errors:
 
 ## 8. Internal Admin Coordinator Chat
 
+### `GET /api/admin/chats/peers`
+
+Returns active `admin` and `superadmin` accounts (excluding the caller) available for direct messages (PMs). Requires `admin` or `superadmin`.
+
 ### `GET /api/admin/chats`
 
-Returns the latest 50 internal admin coordinator chat messages ordered chronologically. Requires an active `admin` or `superadmin` session.
-
-Success (`200 OK`):
-
-```json
-{
-  "data": [
-    {
-      "id": 1,
-      "sender_name": "Pedro Bangkal",
-      "sender_role": "Superadmin",
-      "message": "Team reminder: verify volunteer valid IDs before Saturday's clearing.",
-      "created_at": "2026-12-16T08:30:00+08:00"
-    }
-  ],
-  "message": "OK"
-}
-```
+Returns the latest 50 internal admin coordinator chat messages ordered chronologically. Supports optional query params:
+- `channel`: `general` (default), `dm`, or `announcement`
+- `recipient_id`: required when `channel=dm` (returns only the private 1-on-1 thread between the caller and `recipient_id`)
 
 ### `POST /api/admin/chats`
 
-Posts a new message to the internal admin coordinator chat. Requires an active `admin` or `superadmin` session.
+Posts a new message to `general` (default), `dm` (requires `recipient_id`), or `announcement` (restricted to `superadmin` or admins with `community_publishing` / `operation_management`).
 
 Request:
 
 ```json
 {
-  "message": "Evacuation center updates are now published."
+  "channel": "dm",
+  "recipient_id": 2,
+  "message": "Please verify the pending Zone 3 volunteers."
 }
 ```
 

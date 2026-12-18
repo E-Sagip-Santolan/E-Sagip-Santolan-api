@@ -30,6 +30,14 @@ class AttendanceAdminController extends Controller
             );
         }
 
+        if (! empty($filters['mine']) && $request->user()) {
+            $userId = $request->user()->id;
+            $query->whereHas(
+                'signup',
+                fn (Builder $signups) => $signups->where('user_id', $userId),
+            );
+        }
+
         $counts = [
             'confirmed' => (clone $query)->where('status', Attendance::STATUS_CONFIRMED)->count(),
             'pending' => (clone $query)->where('status', Attendance::STATUS_PENDING)->count(),
